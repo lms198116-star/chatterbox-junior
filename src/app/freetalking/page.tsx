@@ -1,0 +1,425 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowLeft,
+  Lightbulb,
+  MessageSquare,
+  Mic,
+  Phone,
+  PhoneOff,
+  Volume2,
+} from 'lucide-react';
+
+type Difficulty = 'easy' | 'normal' | 'hard';
+
+interface ChatMessage {
+  id: string;
+  sender: 'ai' | 'student';
+  text: string;
+}
+
+const DIFFICULTY_OPTIONS: { id: Difficulty; label: string; desc: string }[] = [
+  { id: 'easy', label: 'EASY', desc: '영어 문장 힌트 표시' },
+  { id: 'normal', label: 'NORMAL', desc: '핵심 단어만 표시' },
+  { id: 'hard', label: 'HARD', desc: '힌트 없음' },
+];
+
+export default function FreeTalkingPage() {
+  const router = useRouter();
+  const [difficulty, setDifficulty] = useState<Difficulty>('easy');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [hint, setHint] = useState<string | null>(null);
+  const [turnIndex, setTurnIndex] = useState(0);
+  const [learnedCount, setLearnedCount] = useState(0);
+
+  const [inCall, setInCall] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
+
+  const inCallRef = useRef(false);
+  const difficultyRef = useRef<Difficulty>('easy');
+  const turnIndexRef = useRef(0);
+  const speechRecRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    inCallRef.current = inCall;
+  }, [inCall]);
+
+  useEffect(() => {
+    difficultyRef.current = difficulty;
+  }, [difficulty]);
+
+  useEffect(() => {
+    turnIndexRef.current = turnIndex;
+  }, [turnIndex]);
+
+  const stopAllAudio = () => {
+    setListening(false);
+    try {
+      speechRecRef.current?.stop();
+    } catch {}
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
+  const startListeningOnce = useCallback((onRecognized: (text: string) => void) => {
+    const w = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onend: () => void;
+        onerror: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onend: () => void;
+        onerror: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRec) return;
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      let gotResult = false;
+      rec.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript || '';
+        if (transcript) {
+          gotResult = true;
+          setListening(false);
+          onRecognized(transcript);
+        }
+      };
+      rec.onerror = () => setListening(false);
+      rec.onend = () => {
+        setListening(false);
+        if (!gotResult && inCallRef.current) {
+          // If user paused, keep call alive; user can tap mic or type
+        }
+      };
+      rec.start();
+      speechRecRef.current = rec;
+      setListening(true);
+    } catch {
+      setListening(false);
+    }
+  }, []);
+
+  const sendMessage = useCallback(async (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+
+    setSending(true);
+    setMessages((prev) => [
+      ...prev,
+      { id: `stu-${Date.now()}`, sender: 'student', text: clean },
+    ]);
+
+    try {
+      const res = await fetch('/api/freetalking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: clean,
+          difficulty: difficultyRef.current,
+          turnIndex: turnIndexRef.current,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setTurnIndex(data.turnIndex);
+        setHint(data.hint ?? null);
+        setMessages((prev) => [
+          ...prev,
+          { id: `ai-${Date.now()}`, sender: 'ai', text: data.aiMessage },
+        ]);
+
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(data.aiMessage);
+          utter.lang = 'en-US';
+          utter.rate = 0.92;
+          utter.onend = () => {
+            if (inCallRef.current) {
+              startListeningOnce((spoken) => sendMessage(spoken));
+            }
+          };
+          window.speechSynthesis.speak(utter);
+        }
+      }
+    } finally {
+      setSending(false);
+    }
+  }, [startListeningOnce]);
+
+  const speakAndContinue = useCallback(
+    (text: string) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      utter.rate = 0.92;
+      utter.onend = () => {
+        if (inCallRef.current) {
+          startListeningOnce((spoken) => sendMessage(spoken));
+        }
+      };
+      window.speechSynthesis.speak(utter);
+    },
+    [sendMessage, startListeningOnce],
+  );
+
+  const loadSession = useCallback(
+    async (diff: Difficulty) => {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/freetalking?difficulty=${diff}`);
+        if (res.status === 401) {
+          router.push('/login');
+          return;
+        }
+        const data = await res.json();
+        setLearnedCount(data.learnedCount ?? 0);
+        setHint(data.hint ?? null);
+        setTurnIndex(data.turnIndex ?? 0);
+        setMessages([
+          {
+            id: `ai-init-${Date.now()}`,
+            sender: 'ai',
+            text: data.aiMessage,
+          },
+        ]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [router],
+  );
+
+  useEffect(() => {
+    loadSession(difficulty);
+    return () => stopAllAudio();
+  }, [difficulty, loadSession]);
+
+  const handleSubmitConversation = async () => {
+    const studentTurns = messages.filter((m) => m.sender === 'student').length;
+    if (studentTurns === 0) {
+      alert('최소 1회 이상 영어로 대답한 후 대화를 제출해 주세요.');
+      return;
+    }
+    stopAllAudio();
+    setInCall(false);
+    inCallRef.current = false;
+    setSubmittingReport(true);
+    try {
+      const res = await fetch('/api/freetalking/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          difficulty,
+          messages: messages.map((m) => ({ sender: m.sender, text: m.text })),
+          avgResponseSec: 3.6,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.report) {
+        setSubmittedNotice(
+          `대화 분석이 선생님 페이지로 제출되었습니다! (종합 ${data.report.overallScore}점)`,
+        );
+      } else {
+        alert(data.error || '제출 중 오류가 발생했습니다.');
+      }
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
+  const handleToggleCall = () => {
+    if (inCall) {
+      setInCall(false);
+      inCallRef.current = false;
+      stopAllAudio();
+    } else {
+      setInCall(true);
+      inCallRef.current = true;
+      const lastAi = [...messages].reverse().find((m) => m.sender === 'ai');
+      if (lastAi) {
+        speakAndContinue(lastAi.text);
+      }
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Header */}
+      <header className="border-b border-slate-200/80 bg-white">
+        <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-5">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            홈으로
+          </Link>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6faf9] px-3 py-1 text-xs font-semibold text-[#0b7a76]">
+            <MessageSquare className="h-3.5 w-3.5" />
+            원어민 프리토킹
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-6 flex flex-col gap-4">
+        {/* Difficulty + Call Start Control */}
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-slate-900">
+              난이도 선택 <span className="text-slate-400 font-normal">(숙제 패턴 {learnedCount}개 연동)</span>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSubmitConversation}
+                disabled={submittingReport || loading}
+                className="inline-flex items-center gap-1 rounded-full border border-slate-900 bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
+              >
+                {submittingReport ? '분석 중...' : '대화 제출'}
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleCall}
+                disabled={loading}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                  inCall
+                    ? 'bg-red-500 text-white hover:bg-red-600'
+                    : 'bg-[#18c2bd] text-white hover:bg-[#0f9f9a]'
+                }`}
+              >
+                {inCall ? (
+                  <>
+                    <PhoneOff className="h-3.5 w-3.5" />
+                    통화 종료
+                  </>
+                ) : (
+                  <>
+                    <Phone className="h-3.5 w-3.5" />
+                    대화 시작 (자동 이어하기)
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+          {submittedNotice && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
+              {submittedNotice}
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-2">
+            {DIFFICULTY_OPTIONS.map((opt) => {
+              const active = difficulty === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setDifficulty(opt.id)}
+                  className={`rounded-xl border p-2.5 text-center transition ${
+                    active
+                      ? 'border-[#18c2bd] bg-[#e6faf9] text-[#0b7a76]'
+                      : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:border-[#18c2bd]'
+                  }`}
+                >
+                  <div className="text-xs font-bold">{opt.label}</div>
+                  <div className="text-[10px] mt-0.5 text-slate-500">{opt.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Chat Area */}
+        <section className="flex-1 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs flex flex-col gap-4 min-h-[340px]">
+          {loading ? (
+            <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+              원어민 선생님을 연결하는 중...
+            </div>
+          ) : (
+            <div className="flex-1 space-y-3 overflow-y-auto max-h-[380px] pr-1">
+              {messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`flex ${m.sender === 'student' ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                      m.sender === 'student'
+                        ? 'bg-[#18c2bd] text-white'
+                        : 'border border-slate-200 bg-slate-50 text-slate-900'
+                    }`}
+                  >
+                    <p>{m.text}</p>
+                    {m.sender === 'ai' && (
+                      <button
+                        type="button"
+                        onClick={() => speakAndContinue(m.text)}
+                        className="mt-2 inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#18c2bd] hover:text-[#0f9f9a]"
+                      >
+                        <Volume2 className="h-3 w-3" />
+                        다시 듣기
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Always-visible Hint for Easy & Normal */}
+          {difficulty !== 'hard' && hint && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 flex items-start gap-2">
+              <Lightbulb className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <strong className="font-bold">
+                  {difficulty === 'easy' ? '영어 문장 힌트: ' : '핵심 단어 힌트: '}
+                </strong>
+                <span>{hint}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Voice-Only Mic Control */}
+          <div className="flex flex-col items-center justify-center gap-2 border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              disabled={sending || loading}
+              onClick={() => startListeningOnce((spoken) => sendMessage(spoken))}
+              className={`inline-flex items-center gap-2 rounded-full px-6 py-3 text-xs font-bold transition disabled:opacity-40 ${
+                listening
+                  ? 'bg-red-500 text-white animate-pulse'
+                  : 'bg-[#18c2bd] text-white hover:bg-[#0f9f9a]'
+              }`}
+            >
+              <Mic className="h-4 w-4" />
+              {listening ? '듣고 있어요! 영어로 말해보세요...' : '마이크 누르고 영어로 말하기'}
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

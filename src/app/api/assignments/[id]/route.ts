@@ -1,0 +1,213 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSessionUser } from '@/lib/auth';
+import {
+  computeUpdatedAssignmentStats,
+  generateAiShadowingComment,
+  getMonthKey,
+  readDb,
+  syncMonthCoupons,
+  translateEnToKo,
+  writeDb,
+} from '@/lib/db';
+import type { SentenceAnalysis } from '@/lib/types';
+
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const db = readDb();
+  const assignment = db.assignments.find((a) => a.id === id);
+
+  if (!assignment) {
+    return NextResponse.json({ error: '과제를 찾을 수 없습니다.' }, { status: 404 });
+  }
+
+  if (user.role === 'student' && assignment.studentId !== user.id) {
+    return NextResponse.json({ error: '접근 권한이 없습니다.' }, { status: 403 });
+  }
+
+  let updated = false;
+  for (const s of assignment.sentences) {
+    if (
+      !s.korean ||
+      s.korean === '원어민 발음을 듣고 따라 말해보세요.' ||
+      s.korean === '뜻을 떠올리며 영어 문장을 완성해 보세요.'
+    ) {
+      const translated = await translateEnToKo(s.english);
+      if (translated !== s.english) {
+        s.korean = translated;
+        updated = true;
+      }
+    }
+  }
+  if (updated) {
+    writeDb(db);
+  }
+
+  return NextResponse.json({ assignment });
+}
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const body = (await req.json()) as {
+    action?: 'start' | 'save_shadowing_round' | 'complete_round' | 'complete_puzzle';
+    sentenceAnalyses?: SentenceAnalysis[];
+  };
+
+  const db = readDb();
+  const idx = db.assignments.findIndex((a) => a.id === id);
+  if (idx === -1) {
+    return NextResponse.json({ error: '과제를 찾을 수 없습니다.' }, { status: 404 });
+  }
+
+  const assignment = db.assignments[idx];
+  if (user.role === 'student' && assignment.studentId !== user.id) {
+    return NextResponse.json({ error: '접근 권한이 없습니다.' }, { status: 403 });
+  }
+
+  const nowIso = new Date().toISOString();
+
+  if (body.action === 'start') {
+    if (!assignment.startedAt) {
+      assignment.startedAt = nowIso;
+    }
+    if (assignment.status === 'pending') {
+      assignment.status = 'in_progress';
+    }
+    db.assignments[idx] = assignment;
+    writeDb(db);
+    return NextResponse.json({ assignment, newlyIssuedCoupons: [] });
+  }
+
+  if (body.action === 'save_shadowing_round') {
+    if (!assignment.startedAt) {
+      assignment.startedAt = nowIso;
+    }
+    if (body.sentenceAnalyses && body.sentenceAnalyses.length > 0) {
+      assignment.sentenceAnalyses = body.sentenceAnalyses;
+      const stats = computeUpdatedAssignmentStats(assignment, body.sentenceAnalyses);
+      assignment.overallAccuracy = stats.overallAccuracy;
+      assignment.overallFluency = stats.overallFluency;
+      assignment.overallAccent = stats.overallAccent;
+      assignment.overallConfidence = stats.overallConfidence;
+
+      const student = db.users.find((u) => u.id === assignment.studentId);
+      assignment.aiComment = generateAiShadowingComment(
+        student?.name || '학생',
+        stats.overallAccuracy,
+        stats.overallFluency,
+        body.sentenceAnalyses,
+        stats.overallAccent,
+        stats.overallConfidence,
+      );
+    }
+    if (assignment.status === 'pending') {
+      assignment.status = 'in_progress';
+    }
+    db.assignments[idx] = assignment;
+    writeDb(db);
+    return NextResponse.json({ assignment });
+  }
+
+  if (body.action === 'complete_round') {
+    if (!assignment.startedAt) {
+      assignment.startedAt = nowIso;
+    }
+
+    const nextRounds = Math.min(assignment.targetRounds, assignment.completedRounds + 1);
+    assignment.completedRounds = nextRounds;
+
+    if (body.sentenceAnalyses && body.sentenceAnalyses.length > 0) {
+      assignment.sentenceAnalyses = body.sentenceAnalyses;
+      const stats = computeUpdatedAssignmentStats(assignment, body.sentenceAnalyses);
+      assignment.overallAccuracy = stats.overallAccuracy;
+      assignment.overallFluency = stats.overallFluency;
+      assignment.overallAccent = stats.overallAccent;
+      assignment.overallConfidence = stats.overallConfidence;
+
+      const student = db.users.find((u) => u.id === assignment.studentId);
+      assignment.aiComment = generateAiShadowingComment(
+        student?.name || '학생',
+        stats.overallAccuracy,
+        stats.overallFluency,
+        body.sentenceAnalyses,
+        stats.overallAccent,
+        stats.overallConfidence,
+      );
+    }
+
+    let newlyIssuedCoupons = [] as ReturnType<typeof syncMonthCoupons>;
+
+    if (nextRounds >= assignment.targetRounds) {
+      assignment.status = 'completed';
+      assignment.completedAt = nowIso;
+
+      const existingDays = db.missionDays[assignment.studentId] || [];
+      if (!existingDays.includes(assignment.date)) {
+        db.missionDays[assignment.studentId] = [...existingDays, assignment.date];
+      }
+      newlyIssuedCoupons = syncMonthCoupons(
+        db,
+        assignment.studentId,
+        getMonthKey(assignment.date),
+      );
+    } else {
+      assignment.status = 'in_progress';
+    }
+
+    db.assignments[idx] = assignment;
+    writeDb(db);
+    return NextResponse.json({ assignment, newlyIssuedCoupons });
+  }
+
+  if (body.action === 'complete_puzzle') {
+    if (!assignment.startedAt) {
+      assignment.startedAt = nowIso;
+    }
+    assignment.puzzleCompletedRounds = Math.min(
+      assignment.targetRounds,
+      (assignment.puzzleCompletedRounds ?? 0) + 1,
+    );
+    const nextRounds = Math.min(assignment.targetRounds, assignment.completedRounds + 1);
+    assignment.completedRounds = nextRounds;
+
+    let newlyIssuedCoupons = [] as ReturnType<typeof syncMonthCoupons>;
+
+    if (nextRounds >= assignment.targetRounds) {
+      assignment.status = 'completed';
+      assignment.completedAt = nowIso;
+
+      const existingDays = db.missionDays[assignment.studentId] || [];
+      if (!existingDays.includes(assignment.date)) {
+        db.missionDays[assignment.studentId] = [...existingDays, assignment.date];
+      }
+      newlyIssuedCoupons = syncMonthCoupons(
+        db,
+        assignment.studentId,
+        getMonthKey(assignment.date),
+      );
+    } else {
+      assignment.status = 'in_progress';
+    }
+
+    db.assignments[idx] = assignment;
+    writeDb(db);
+    return NextResponse.json({ assignment, newlyIssuedCoupons });
+  }
+
+  return NextResponse.json({ error: '지원하지 않는 작업입니다.' }, { status: 400 });
+}

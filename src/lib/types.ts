@@ -1,0 +1,133 @@
+export type UserRole = 'student' | 'admin' | 'parent' | 'academy';
+
+export interface UserAccount {
+  id: string;
+  username: string;
+  password: string;
+  name: string;
+  role: UserRole;
+  /** Academy ID this user belongs to (for academy, student, parent) */
+  academyId?: string;
+  /** Display name of the academy */
+  academyName?: string;
+  /** For parent accounts: linked student's user id */
+  studentId?: string;
+  /** For student accounts: grade or class label */
+  grade?: string;
+  createdAt: string;
+}
+
+export interface SentenceItem {
+  id: string;
+  index: number;
+  english: string;
+  korean: string;
+}
+
+export interface SentenceAnalysis {
+  sentenceId: string;
+  english: string;
+  korean: string;
+  accuracy: number; // 발음
+  fluency: number; // 유창성
+  accent?: number; // 엑센트
+  confidence?: number; // 자신감
+  wellDone?: string; // 잘한 점
+  toImprove?: string; // 부족한 점
+  recorded: boolean;
+  spokenTranscript?: string;
+  audioDataUrl?: string;
+}
+
+export type AssignmentStatus = 'pending' | 'in_progress' | 'completed';
+
+export interface Assignment {
+  id: string;
+  studentId: string;
+  date: string; // YYYY-MM-DD
+  title: string;
+  targetRounds: number;
+  completedRounds: number;
+  puzzleCompletedRounds?: number;
+  sentences: SentenceItem[];
+  status: AssignmentStatus;
+  startedAt?: string; // ISO string: 과제 시작한 시간
+  completedAt?: string; // ISO string
+  overallAccuracy?: number;
+  overallFluency?: number;
+  overallAccent?: number;
+  overallConfidence?: number;
+  sentenceAnalyses?: SentenceAnalysis[];
+  aiComment?: string;
+  teacherComment?: string;
+  parentFeedbackSent: boolean;
+  parentFeedbackSentAt?: string;
+}
+
+export type RewardTier = 10 | 20 | 30;
+
+export interface RewardCoupon {
+  id: string;
+  studentId: string;
+  tier: RewardTier;
+  discountPercent: 5 | 10 | 20;
+  title: string;
+  code: string;
+  monthKey: string; // YYYY-MM
+  issuedAt: string;
+  used: boolean;
+}
+
+export interface ProgressNote {
+  id: string;
+  studentId: string;
+  authorName: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface FreeTalkScores {
+  responseSpeed: number; // 대답 속도
+  pronunciation: number; // 발음
+  application: number; // 응용력
+  vocabulary: number; // 단어 선택
+  accent: number; // 엑센트
+}
+
+export interface FreeTalkReport {
+  id: string;
+  studentId: string;
+  date: string;
+  difficulty: 'easy' | 'normal' | 'hard';
+  turnCount: number;
+  avgResponseSec: number;
+  scores: FreeTalkScores;
+  overallScore: number;
+  previousOverallScore?: number;
+  summaryComment: string;
+  messages: { sender: 'ai' | 'student'; text: string }[];
+  sentToParent: boolean;
+  sentToParentAt?: string;
+  createdAt: string;
+}
+
+export interface AppDatabase {
+  users: UserAccount[];
+  assignments: Assignment[];
+  /** studentId -> array of YYYY-MM-DD dates completed */
+  missionDays: Record<string, string[]>;
+  coupons: RewardCoupon[];
+  progressNotes: ProgressNote[];
+  freeTalkReports?: FreeTalkReport[];
+}
+
+export interface SessionUser {
+  id: string;
+  username: string;
+  name: string;
+  role: UserRole;
+  academyId?: string;
+  academyName?: string;
+  studentId?: string;
+  grade?: string;
+}
