@@ -81,27 +81,21 @@ export function StudentDashboard({
                 </h1>
               )}
             </div>
-
-            {user?.grade && (
-              <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600">
-                {user.grade}
-              </span>
-            )}
           </div>
 
           {/* Mission Calendar Bar */}
           <div className="mt-6 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                <Calendar className="h-4 w-4 text-[#0f9f9a]" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 whitespace-nowrap">
+                <Calendar className="h-4 w-4 shrink-0 text-[#0f9f9a]" />
                 <span>나의 미션 수행 달력</span>
               </div>
               <button
                 onClick={() => setCalendarOpen(true)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f9f9a] hover:text-[#0b7a76] transition"
+                className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-[#0f9f9a] hover:text-[#0b7a76] transition"
               >
                 달력 &amp; 선물함 열기
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </button>
             </div>
 
@@ -112,22 +106,8 @@ export function StudentDashboard({
                   style={{ width: `${Math.min(100, Math.round((monthDaysCount / 30) * 100))}%` }}
                 />
               </div>
-              <span className="text-xs font-bold text-slate-900 tabular-nums">
+              <span className="text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
                 {monthDaysCount} / 30일
-              </span>
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap gap-2 text-[11px] text-slate-500">
-              <span className={monthDaysCount >= 10 ? 'font-bold text-[#0f9f9a]' : ''}>
-                10일 5% 할인
-              </span>
-              <span>·</span>
-              <span className={monthDaysCount >= 20 ? 'font-bold text-[#0f9f9a]' : ''}>
-                20일 10% 할인
-              </span>
-              <span>·</span>
-              <span className={monthDaysCount >= 30 ? 'font-bold text-[#0f9f9a]' : ''}>
-                30일 20% 할인
               </span>
             </div>
           </div>
@@ -207,13 +187,8 @@ export function StudentDashboard({
               <MessageSquare className="h-6 w-6" />
             </div>
             <div className="flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xl font-bold text-slate-900">원어민 프리토킹</h2>
-                <span className="rounded-full border border-[#18c2bd]/40 bg-[#e6faf9] px-2.5 py-0.5 text-[11px] font-semibold text-[#0b7a76]">
-                  EASY · NORMAL · HARD
-                </span>
-              </div>
-              <p className="mt-1 text-sm text-slate-600">
+              <h2 className="text-xl font-bold text-slate-900 break-keep">원어민 프리토킹</h2>
+              <p className="mt-1 text-sm text-slate-600 break-keep">
                 쉐도잉으로 배운 문장을 바탕으로 AI 원어민 선생님과 자유롭게 영어로 대화해 보세요.
               </p>
             </div>
