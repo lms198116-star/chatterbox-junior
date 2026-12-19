@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Navbar } from './Navbar';
 import { MissionCalendarModal } from './MissionCalendarModal';
+import { ScheduleNotificationBanner } from './ScheduleNotificationBanner';
 import type { Assignment, ProgressNote, RewardCoupon, SessionUser } from '@/lib/types';
 
 interface StudentDashboardProps {
@@ -47,6 +48,13 @@ export function StudentDashboard({
       <Navbar user={user} />
 
       <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-8 space-y-5">
+        {user && (
+          <ScheduleNotificationBanner
+            role="student"
+            studyHref={todayAssignment ? `/study/${todayAssignment.id}` : '/homeworks'}
+          />
+        )}
+
         {/* Hero Card */}
         <section className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7 shadow-xs">
           <div className="flex items-start justify-between gap-4">

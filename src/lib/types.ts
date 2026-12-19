@@ -111,6 +111,28 @@ export interface FreeTalkReport {
   createdAt: string;
 }
 
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export interface ShadowingSchedule {
+  studentId: string;
+  /** Map of weekday -> up to 3 "HH:mm" strings (24h KST) */
+  days: Partial<Record<WeekdayKey, string[]>>;
+  updatedAt: string;
+}
+
+export interface ScheduleNotification {
+  id: string;
+  studentId: string;
+  targetRole: 'student' | 'parent';
+  type: 'initial' | 'reminder_10m' | 'parent_incomplete';
+  date: string; // YYYY-MM-DD
+  scheduledTime: string; // HH:mm
+  title: string;
+  message: string;
+  createdAt: string;
+  read: boolean;
+}
+
 export interface AppDatabase {
   users: UserAccount[];
   assignments: Assignment[];
@@ -119,6 +141,8 @@ export interface AppDatabase {
   coupons: RewardCoupon[];
   progressNotes: ProgressNote[];
   freeTalkReports?: FreeTalkReport[];
+  shadowingSchedules?: Record<string, ShadowingSchedule>;
+  scheduleNotifications?: ScheduleNotification[];
 }
 
 export interface SessionUser {

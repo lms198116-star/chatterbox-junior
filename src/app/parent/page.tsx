@@ -9,11 +9,14 @@ import {
   CheckCircle2,
   Clock,
   MessageSquareText,
+  Settings,
   Sparkles,
   X,
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { MissionCalendarModal } from '@/components/MissionCalendarModal';
+import { ShadowingScheduleModal } from '@/components/ShadowingScheduleModal';
+import { ScheduleNotificationBanner } from '@/components/ScheduleNotificationBanner';
 import type { Assignment, FreeTalkReport, RewardCoupon, SessionUser } from '@/lib/types';
 
 interface ParentReportsResponse {
@@ -58,6 +61,7 @@ export default function ParentPage() {
   const [loading, setLoading] = useState(true);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [shadowDatePickerOpen, setShadowDatePickerOpen] = useState(false);
   const [ftFilterDate, setFtFilterDate] = useState<string | null>(null);
   const [ftDatePickerOpen, setFtDatePickerOpen] = useState(false);
@@ -103,19 +107,31 @@ export default function ParentPage() {
       <Navbar user={parent} />
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-8 space-y-6">
+        <ScheduleNotificationBanner role="parent" />
+
         {/* Header */}
         <section className="rounded-3xl border border-neutral-200 bg-white p-6 sm:p-7">
           <div className="text-[11px] font-semibold tracking-[0.14em] text-neutral-400 uppercase">
             PARENT REPORT
           </div>
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="font-serif-editorial text-2xl font-bold text-neutral-900">
-                {student.name} 학생 일일 학습 리포트
-              </h1>
-              <p className="text-xs text-neutral-500 mt-1">
-                {student.grade} · 기준일 {today}
-              </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div>
+                <h1 className="font-serif-editorial text-2xl font-bold text-neutral-900">
+                  {student.name} 학생 일일 학습 리포트
+                </h1>
+                <p className="text-xs text-neutral-500 mt-1">
+                  {student.grade} · 기준일 {today}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScheduleModalOpen(true)}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#18c2bd]/60 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                과제설정
+              </button>
             </div>
             <button
               type="button"
@@ -548,6 +564,12 @@ export default function ParentPage() {
         missionDays={data.missionDays || []}
         coupons={coupons}
         initialMonthKey={today.slice(0, 7)}
+      />
+
+      <ShadowingScheduleModal
+        open={scheduleModalOpen}
+        onClose={() => setScheduleModalOpen(false)}
+        studentName={student.name}
       />
     </div>
   );
