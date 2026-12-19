@@ -22,9 +22,9 @@ interface ChatMessage {
 }
 
 const DIFFICULTY_OPTIONS: { id: Difficulty; label: string; desc: string }[] = [
-  { id: 'easy', label: 'EASY', desc: '영어 문장 힌트 표시' },
-  { id: 'normal', label: 'NORMAL', desc: '핵심 단어만 표시' },
-  { id: 'hard', label: 'HARD', desc: '힌트 없음' },
+  { id: 'easy', label: 'EASY', desc: '대답 문장 보며 대화' },
+  { id: 'normal', label: 'NORMAL', desc: '단어 힌트 보며 대화' },
+  { id: 'hard', label: 'HARD', desc: '힌트 없이 자유 대화' },
 ];
 
 export default function FreeTalkingPage() {
@@ -32,6 +32,7 @@ export default function FreeTalkingPage() {
   const [difficulty, setDifficulty] = useState<Difficulty>('easy');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hint, setHint] = useState<string | null>(null);
+  const [wordHints, setWordHints] = useState<string[]>([]);
   const [turnIndex, setTurnIndex] = useState(0);
   const [learnedCount, setLearnedCount] = useState(0);
 
@@ -45,7 +46,12 @@ export default function FreeTalkingPage() {
   const inCallRef = useRef(false);
   const difficultyRef = useRef<Difficulty>('easy');
   const turnIndexRef = useRef(0);
+  const messagesRef = useRef<ChatMessage[]>([]);
   const speechRecRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     inCallRef.current = inCall;
@@ -139,12 +145,14 @@ export default function FreeTalkingPage() {
           message: clean,
           difficulty: difficultyRef.current,
           turnIndex: turnIndexRef.current,
+          history: messagesRef.current.map((m) => ({ sender: m.sender, text: m.text })),
         }),
       });
       const data = await res.json();
       if (res.ok) {
         setTurnIndex(data.turnIndex);
         setHint(data.hint ?? null);
+        setWordHints(Array.isArray(data.wordHints) ? data.wordHints : []);
         setMessages((prev) => [
           ...prev,
           { id: `ai-${Date.now()}`, sender: 'ai', text: data.aiMessage },
@@ -197,6 +205,7 @@ export default function FreeTalkingPage() {
         const data = await res.json();
         setLearnedCount(data.learnedCount ?? 0);
         setHint(data.hint ?? null);
+        setWordHints(Array.isArray(data.wordHints) ? data.wordHints : []);
         setTurnIndex(data.turnIndex ?? 0);
         setMessages([
           {
@@ -389,15 +398,38 @@ export default function FreeTalkingPage() {
             </div>
           )}
 
-          {/* Always-visible Hint for Easy & Normal */}
-          {difficulty !== 'hard' && hint && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 flex items-start gap-2">
+          {/* Difficulty-based Hint Box (Easy: full sentence, Normal: word chips, Hard: none) */}
+          {difficulty === 'easy' && hint && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5">
               <Lightbulb className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <strong className="font-bold">
-                  {difficulty === 'easy' ? '영어 문장 힌트: ' : '핵심 단어 힌트: '}
-                </strong>
-                <span>{hint}</span>
+              <div className="space-y-1">
+                <div className="text-[11px] font-semibold text-amber-700">
+                  대답 예시 문장 (말하기 어려울 때 보고 따라 말해보세요)
+                </div>
+                <div className="text-sm font-bold text-amber-950">{hint}</div>
+              </div>
+            </div>
+          )}
+
+          {difficulty === 'normal' && (wordHints.length > 0 || hint) && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5">
+              <Lightbulb className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold text-amber-700">
+                  핵심 단어 힌트
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(wordHints.length > 0 ? wordHints : (hint || '').split(/\s*·\s*/).filter(Boolean)).map(
+                    (word, idx) => (
+                      <span
+                        key={`${word}-${idx}`}
+                        className="rounded-full border border-amber-300/80 bg-white px-2.5 py-0.5 text-xs font-bold text-amber-900"
+                      >
+                        {word}
+                      </span>
+                    ),
+                  )}
+                </div>
               </div>
             </div>
           )}

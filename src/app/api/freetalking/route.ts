@@ -4,91 +4,387 @@ import { readDb } from '@/lib/db';
 
 type Difficulty = 'easy' | 'normal' | 'hard';
 
-const EASY_STARTER_PATTERNS = [
-  { question: 'Hi! How are you feeling today?', sampleAnswer: 'I am feeling happy today.' },
-  { question: 'What do you like doing after school?', sampleAnswer: 'I like playing with my friends.' },
-  { question: 'How do you usually go to school?', sampleAnswer: 'I usually walk to school.' },
-  { question: 'What is your favorite food for lunch?', sampleAnswer: 'My favorite food is pizza.' },
+interface ConversationTurn {
+  question: string;
+  sampleAnswer: string;
+  wordHints: string[];
+}
+
+interface HistoryMessage {
+  sender: 'ai' | 'student';
+  text: string;
+}
+
+const STOP_WORDS = new Set([
+  'i', 'you', 'he', 'she', 'it', 'we', 'they', 'a', 'an', 'the',
+  'is', 'am', 'are', 'was', 'were', 'to', 'of', 'in', 'on', 'at',
+  'for', 'with', 'yes', 'no', 'oh', 'well', 'usually', 'very',
+]);
+
+const FALLBACK_CONVERSATIONS: ConversationTurn[] = [
+  {
+    question: 'Hey! How is your day going so far?',
+    sampleAnswer: 'My day is going really well.',
+    wordHints: ['day', 'going', 'well'],
+  },
+  {
+    question: 'What do you usually do after school?',
+    sampleAnswer: 'I usually play with my friends after school.',
+    wordHints: ['play', 'friends', 'after school'],
+  },
+  {
+    question: 'How do you usually get to school in the morning?',
+    sampleAnswer: 'I usually walk to school in the morning.',
+    wordHints: ['walk', 'school', 'morning'],
+  },
+  {
+    question: 'What is your favorite food for dinner?',
+    sampleAnswer: 'My favorite food for dinner is pizza.',
+    wordHints: ['favorite', 'food', 'pizza'],
+  },
+  {
+    question: 'Do you like listening to music or watching movies?',
+    sampleAnswer: 'I like listening to music.',
+    wordHints: ['like', 'listening', 'music'],
+  },
 ];
 
-const SUBJECT_SWAPS = ['I', 'My friend', 'We', 'She', 'He'];
-const TIME_SWAPS = ['every morning', 'after school', 'on weekends', 'every day', 'today'];
-const PLACE_SWAPS = ['school', 'the library', 'the park', 'home'];
-const ACTIVITY_SWAPS = ['reading English books', 'listening to music', 'playing soccer', 'studying English'];
-
-function extractKeywords(sentence: string): string[] {
-  const words = sentence
+function extractWordHints(sentence: string): string[] {
+  const tokens = sentence
     .replace(/[^\w\s']/g, '')
     .split(/\s+/)
-    .filter((w) => w.length > 1);
-  if (words.length <= 3) return words;
-  return [words[0], words[Math.floor(words.length / 2)], words[words.length - 1]];
+    .filter(Boolean);
+
+  const meaningful = tokens.filter((w) => !STOP_WORDS.has(w.toLowerCase()));
+  const source = meaningful.length >= 2 ? meaningful : tokens;
+
+  const unique: string[] = [];
+  for (const w of source) {
+    if (!unique.some((u) => u.toLowerCase() === w.toLowerCase())) {
+      unique.push(w);
+    }
+    if (unique.length >= 4) break;
+  }
+  return unique.length > 0 ? unique : tokens.slice(0, 3);
 }
 
-function buildRecombinedVariation(
-  studentName: string,
-  baseSentence: string,
-  turnIndex: number,
-): { question: string; sampleAnswer: string } {
-  const clean = baseSentence.replace(/\.+$/g, '').trim();
-  const lower = clean.toLowerCase();
+/**
+ * Parses a shadowing sentence's grammatical structure and turns it into
+ * a natural, everyday conversational question + matching sample answer.
+ */
+function sentenceToNaturalTurn(rawSentence: string, turnIndex: number): ConversationTurn {
+  const clean = rawSentence.trim().replace(/\s+/g, ' ');
+  const noEndPunct = clean.replace(/[.!?]+$/, '').trim();
+  const lower = noEndPunct.toLowerCase();
 
-  const subj = SUBJECT_SWAPS[turnIndex % SUBJECT_SWAPS.length];
-  const time = TIME_SWAPS[turnIndex % TIME_SWAPS.length];
-  const place = PLACE_SWAPS[turnIndex % PLACE_SWAPS.length];
-  const activity = ACTIVITY_SWAPS[turnIndex % ACTIVITY_SWAPS.length];
+  // 1. Already a Yes/No or Wh- question in the homework
+  if (clean.endsWith('?')) {
+    const doYouMatch = noEndPunct.match(/^do you (.+)$/i);
+    if (doYouMatch) {
+      const rest = doYouMatch[1];
+      const sampleAnswer = `Yes, I ${rest}.`;
+      return {
+        question: turnIndex === 0 ? `Hey! ${clean}` : `By the way, ${clean.charAt(0).toLowerCase()}${clean.slice(1)}`,
+        sampleAnswer,
+        wordHints: extractWordHints(sampleAnswer),
+      };
+    }
 
-  // Recombine words/patterns from the homework sentence
-  if (lower.includes('walk') || lower.includes('go') || lower.includes('bus') || lower.includes('school') || lower.includes('work')) {
-    const verb = lower.includes('bus')
-      ? subj === 'She' || subj === 'He' || subj === 'My friend'
-        ? 'takes the bus to'
-        : 'take the bus to'
-      : subj === 'She' || subj === 'He' || subj === 'My friend'
-        ? 'walks to'
-        : 'walk to';
-    const sampleAnswer = `${subj} ${verb} ${place} ${time}.`;
+    const doesMatch = noEndPunct.match(/^does (he|she|[A-Z][a-z]+) (.+)$/i);
+    if (doesMatch) {
+      const subj = doesMatch[1];
+      const rest = doesMatch[2];
+      const sampleAnswer = `Yes, ${subj.toLowerCase() === 'he' || subj.toLowerCase() === 'she' ? subj.toLowerCase() : subj} ${rest.replace(/^(\w+)/, (v) => (v.endsWith('s') ? v : `${v}s`))}.`;
+      return {
+        question: clean,
+        sampleAnswer,
+        wordHints: extractWordHints(sampleAnswer),
+      };
+    }
+
+    const canYouMatch = noEndPunct.match(/^can you (.+)$/i);
+    if (canYouMatch) {
+      const sampleAnswer = `Yes, I can ${canYouMatch[1]}.`;
+      return {
+        question: clean,
+        sampleAnswer,
+        wordHints: extractWordHints(sampleAnswer),
+      };
+    }
+
+    const areYouMatch = noEndPunct.match(/^are you (.+)$/i);
+    if (areYouMatch) {
+      const sampleAnswer = `Yes, I am ${areYouMatch[1]}.`;
+      return {
+        question: clean,
+        sampleAnswer,
+        wordHints: extractWordHints(sampleAnswer),
+      };
+    }
+
+    return {
+      question: clean,
+      sampleAnswer: 'Yes, I do.',
+      wordHints: extractWordHints(noEndPunct),
+    };
+  }
+
+  // 2. Negative 3rd-person singular: "Liam doesn't walk to work" / "She does not like milk"
+  const doesntMatch = noEndPunct.match(/^([A-Za-z]+)\s+(?:doesn't|does not)\s+(.+)$/i);
+  if (doesntMatch) {
+    const subj = doesntMatch[1];
+    const rest = doesntMatch[2];
+    const displaySubj = /^(he|she|it)$/i.test(subj) ? subj.toLowerCase() : subj;
+    const question = `Does ${displaySubj} usually ${rest}?`;
+    const sampleAnswer = `No, ${displaySubj} doesn't ${rest}.`;
+    return {
+      question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
+  }
+
+  // 3. Negative 1st/plural: "I don't ..." / "They don't ..."
+  const dontMatch = noEndPunct.match(/^(I|We|They)\s+(?:don't|do not)\s+(.+)$/i);
+  if (dontMatch) {
+    const subj = dontMatch[1].toLowerCase();
+    const rest = dontMatch[2];
+    const qSubj = subj === 'i' || subj === 'we' ? 'you' : 'they';
+    const aSubj = subj === 'they' ? 'they' : 'I';
+    const question = `Do ${qSubj} usually ${rest}?`;
+    const sampleAnswer = `No, ${aSubj} don't ${rest}.`;
+    return {
+      question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
+  }
+
+  // 4. "I like ..." / "I love ..." / "I want ..." / "I have ..."
+  const iPreferenceMatch = noEndPunct.match(/^I\s+(like|love|want|need|have|enjoy)\s+(.+)$/i);
+  if (iPreferenceMatch) {
+    const verb = iPreferenceMatch[1].toLowerCase();
+    const rest = iPreferenceMatch[2];
     const question =
-      turnIndex === 0
-        ? `Hi ${studentName}! Let's remix your homework! How about: Who ${verb.replace('takes', 'takes').replace('walks', 'walks')} ${place} ${time}?`
-        : turnIndex % 2 === 0
-          ? `Let's swap some words! Can you say "${subj}" goes to "${place}" "${time}"?`
-          : `What about "${place}"? Do you or your friend go there ${time}?`;
-    return { question, sampleAnswer };
+      verb === 'like' || verb === 'love' || verb === 'enjoy'
+        ? `What do you ${verb} doing in your free time?`
+        : verb === 'have'
+          ? `Do you have ${rest}?`
+          : `What do you ${verb} today?`;
+    const sampleAnswer = `${noEndPunct}.`;
+    return {
+      question: turnIndex === 0 ? `Hey! ${question}` : question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
   }
 
-  if (lower.includes('like') || lower.includes('reading') || lower.includes('book') || lower.includes('play')) {
-    const likeVerb = subj === 'She' || subj === 'He' || subj === 'My friend' ? 'likes' : 'like';
-    const sampleAnswer = `${subj} ${likeVerb} ${activity} ${time}.`;
-    const question =
-      turnIndex === 0
-        ? `Hi ${studentName}! Let's practice new sentences! What do you like doing ${time}?`
-        : `Nice! Now try changing the words: Tell me about "${subj}" and "${activity}" ${time}!`;
-    return { question, sampleAnswer };
+  // 5. "I am ..." / "I'm ..."
+  const iAmMatch = noEndPunct.match(/^(?:I am|I'm)\s+(.+)$/i);
+  if (iAmMatch) {
+    const rest = iAmMatch[1];
+    const question = lower.includes('happy') || lower.includes('tired') || lower.includes('excited') || lower.includes('good')
+      ? 'How are you feeling today?'
+      : `Are you ${rest}?`;
+    const sampleAnswer = `${noEndPunct}.`;
+    return {
+      question: turnIndex === 0 ? `Hey! ${question}` : question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
   }
 
-  if (lower.includes('practice') || lower.includes('english') || lower.includes('speak')) {
-    const pracVerb = subj === 'She' || subj === 'He' || subj === 'My friend' ? 'practices' : 'practice';
-    const sampleAnswer = `${subj} ${pracVerb} speaking English ${time}.`;
-    const question = `Let's mix it up! When do you or your friend practice speaking English?`;
-    return { question, sampleAnswer };
+  // 6. "I can ..."
+  const iCanMatch = noEndPunct.match(/^I can\s+(.+)$/i);
+  if (iCanMatch) {
+    const rest = iCanMatch[1];
+    const question = `Can you ${rest}?`;
+    const sampleAnswer = `Yes, I can ${rest}.`;
+    return {
+      question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
   }
 
-  // General word-swapping remix for any sentence
-  const words = clean.split(/\s+/);
-  const rest = words.length > 2 ? words.slice(1).join(' ') : clean;
-  const sampleAnswer = `${subj === 'I' ? 'I' : 'We'} ${rest} ${time}.`.replace(/\s+/g, ' ');
+  // 7. "I [verb] ..." (e.g., "I go to school", "I walk to school", "I play soccer")
+  const iVerbMatch = noEndPunct.match(/^I\s+([a-z]+)\s+(.+)$/i);
+  if (iVerbMatch) {
+    const verb = iVerbMatch[1].toLowerCase();
+    const rest = iVerbMatch[2];
+    const isMotion = ['go', 'walk', 'run', 'ride', 'take', 'come'].includes(verb);
+    const question = isMotion && rest.toLowerCase().includes('school')
+      ? 'How do you usually get to school?'
+      : isMotion
+        ? `Do you usually ${verb} ${rest}?`
+        : `Do you often ${verb} ${rest}?`;
+    const sampleAnswer = `${noEndPunct}.`;
+    return {
+      question: turnIndex === 0 ? `Hey! ${question}` : question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
+  }
+
+  // 8. 3rd-person singular statement: "She walks to school", "He plays soccer", "Liam goes home"
+  const thirdPersonMatch = noEndPunct.match(/^([A-Za-z]+)\s+([a-z]+s)\s+(.+)$/);
+  if (thirdPersonMatch && !/^(is|was|has|does)$/i.test(thirdPersonMatch[2])) {
+    const subj = thirdPersonMatch[1];
+    const verbS = thirdPersonMatch[2];
+    const rest = thirdPersonMatch[3];
+    const baseVerb = verbS.endsWith('ies')
+      ? `${verbS.slice(0, -3)}y`
+      : verbS.endsWith('oes') || verbS.endsWith('ches') || verbS.endsWith('shes')
+        ? verbS.slice(0, -2)
+        : verbS.slice(0, -1);
+    const displaySubj = /^(he|she|it)$/i.test(subj) ? subj.toLowerCase() : subj;
+    const question = `What about ${displaySubj === 'she' ? 'your friend' : displaySubj}? Does ${displaySubj} ${baseVerb} ${rest}?`;
+    const sampleAnswer = `Yes, ${noEndPunct.charAt(0).toLowerCase()}${noEndPunct.slice(1)}.`;
+    return {
+      question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
+  }
+
+  // 9. Plural statement: "They walk to you", "We study English"
+  const pluralMatch = noEndPunct.match(/^(We|They)\s+([a-z]+)\s+(.+)$/i);
+  if (pluralMatch) {
+    const subj = pluralMatch[1].toLowerCase();
+    const verb = pluralMatch[2];
+    const rest = pluralMatch[3];
+    const qSubj = subj === 'we' ? 'you guys' : 'they';
+    const question = `Do ${qSubj} usually ${verb} ${rest}?`;
+    const sampleAnswer = `Yes, ${subj} ${verb} ${rest}.`;
+    return {
+      question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
+  }
+
+  // 10. General fallback for any other sentence structure
   const question =
     turnIndex === 0
-      ? `Hello ${studentName}! Let's practice with your homework words. Can you make a sentence for "${time}"?`
-      : `Great! Now let's swap the time to "${time}". How would you say it?`;
-  return { question, sampleAnswer };
+      ? `Hey! Tell me about your day. What do you usually do?`
+      : `That's cool! What else happens in your daily routine?`;
+  return {
+    question,
+    sampleAnswer: `${noEndPunct}.`,
+    wordHints: extractWordHints(noEndPunct),
+  };
 }
 
-function buildHint(difficulty: Difficulty, sampleAnswer: string): string | null {
+function buildNaturalReaction(userMsg: string, turnIndex: number): string {
+  const lower = userMsg.toLowerCase().trim();
+  if (!lower) return '';
+
+  if (/^(no|nope|not really|i don't|she doesn't|he doesn't|they don't)/.test(lower)) {
+    const negReactions = ['Oh, I see!', 'Aha, got it!', 'Really? Okay!'];
+    return negReactions[turnIndex % negReactions.length];
+  }
+  if (/^(yes|yeah|yep|sure|of course)/.test(lower)) {
+    const posReactions = ['Oh, nice!', 'That sounds great!', 'Cool!'];
+    return posReactions[turnIndex % posReactions.length];
+  }
+
+  const reactions = [
+    'Oh, really?',
+    'That sounds nice!',
+    'I see!',
+    'Cool!',
+    'Nice!',
+  ];
+  return reactions[turnIndex % reactions.length];
+}
+
+function formatHint(difficulty: Difficulty, turn: ConversationTurn): string | null {
   if (difficulty === 'hard') return null;
-  if (difficulty === 'easy') return sampleAnswer;
-  return extractKeywords(sampleAnswer).join('  ·  ');
+  if (difficulty === 'easy') return turn.sampleAnswer;
+  return turn.wordHints.join(' · ');
+}
+
+/**
+ * Optional Gemini-powered natural conversation when GEMINI_API_KEY is configured.
+ * Falls back cleanly to the structure-aware local engine if unavailable.
+ */
+async function tryGeminiConversation(
+  sentences: string[],
+  history: HistoryMessage[],
+  userMsg: string | null,
+): Promise<ConversationTurn | null> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || sentences.length === 0) return null;
+
+  const systemPrompt = `You are a friendly native English speaker having a natural, everyday conversation with an elementary/middle school student.
+The student's recent shadowing homework sentences are:
+${sentences.slice(0, 15).map((s, i) => `${i + 1}. ${s}`).join('\n')}
+
+Rules:
+- NEVER call the student by name.
+- NEVER explain grammar, NEVER say "Let's practice", "Let's remix your homework", or "Can you say...".
+- Understand the overall topics and sentence structures of the homework, and lead a natural daily-life conversation that encourages the student to reply using those structures naturally.
+- Keep your reply short (1-2 natural conversational sentences).
+- Return ONLY valid JSON with keys:
+  - "question": your natural conversational reply + next question in English
+  - "sampleAnswer": one natural full English sentence the student could reply with (using the homework's structure)
+  - "wordHints": array of 2 to 4 key English words from sampleAnswer`;
+
+  const conversationContext = history
+    .slice(-8)
+    .map((m) => `${m.sender === 'ai' ? 'Speaker' : 'Student'}: ${m.text}`)
+    .join('\n');
+
+  const prompt = userMsg
+    ? `${systemPrompt}\n\nConversation so far:\n${conversationContext}\nStudent: ${userMsg}\n\nRespond naturally to what the student said and continue the conversation.`
+    : `${systemPrompt}\n\nStart the conversation naturally with a friendly everyday question related to the homework topics.`;
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.7,
+            responseMimeType: 'application/json',
+          },
+        }),
+      },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) return null;
+    const parsed = JSON.parse(rawText) as Partial<ConversationTurn>;
+    if (typeof parsed.question === 'string' && typeof parsed.sampleAnswer === 'string') {
+      const wordHints = Array.isArray(parsed.wordHints)
+        ? parsed.wordHints.filter((w): w is string => typeof w === 'string').slice(0, 4)
+        : extractWordHints(parsed.sampleAnswer);
+      return {
+        question: parsed.question.trim(),
+        sampleAnswer: parsed.sampleAnswer.trim(),
+        wordHints,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function getStudentHomeworkSentences(studentId: string): string[] {
+  const db = readDb();
+  const assignments = db.assignments
+    .filter((a) => a.studentId === studentId)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const learned = assignments.flatMap((a) => a.sentences).map((s) => s.english.trim()).filter(Boolean);
+  return Array.from(new Set(learned));
 }
 
 export async function GET(req: NextRequest) {
@@ -98,22 +394,20 @@ export async function GET(req: NextRequest) {
   }
 
   const difficulty = (req.nextUrl.searchParams.get('difficulty') || 'easy') as Difficulty;
-  const db = readDb();
-  const learned = db.assignments
-    .filter((a) => a.studentId === user.id)
-    .flatMap((a) => a.sentences)
-    .map((s) => s.english);
+  const uniqueEnglish = getStudentHomeworkSentences(user.id);
 
-  const uniqueEnglish = Array.from(new Set(learned));
-  const firstItem =
-    uniqueEnglish.length > 0
-      ? buildRecombinedVariation(user.name, uniqueEnglish[0], 0)
-      : EASY_STARTER_PATTERNS[0];
+  const geminiTurn = await tryGeminiConversation(uniqueEnglish, [], null);
+  const firstTurn =
+    geminiTurn ||
+    (uniqueEnglish.length > 0
+      ? sentenceToNaturalTurn(uniqueEnglish[0], 0)
+      : FALLBACK_CONVERSATIONS[0]);
 
   return NextResponse.json({
     learnedCount: uniqueEnglish.length,
-    aiMessage: firstItem.question,
-    hint: buildHint(difficulty, firstItem.sampleAnswer),
+    aiMessage: firstTurn.question,
+    hint: formatHint(difficulty, firstTurn),
+    wordHints: difficulty === 'normal' ? firstTurn.wordHints : undefined,
     turnIndex: 0,
   });
 }
@@ -128,39 +422,41 @@ export async function POST(req: NextRequest) {
     message?: string;
     difficulty?: Difficulty;
     turnIndex?: number;
+    history?: HistoryMessage[];
   };
 
   const userMsg = (body.message || '').trim();
   const difficulty: Difficulty = body.difficulty || 'easy';
-  const nextTurn = (body.turnIndex ?? 0) + 1;
+  const nextTurnIndex = (body.turnIndex ?? 0) + 1;
+  const history = Array.isArray(body.history) ? body.history : [];
 
-  const db = readDb();
-  const learned = db.assignments
-    .filter((a) => a.studentId === user.id)
-    .flatMap((a) => a.sentences)
-    .map((s) => s.english);
+  const uniqueEnglish = getStudentHomeworkSentences(user.id);
 
-  const uniqueEnglish = Array.from(new Set(learned));
-  const nextItem =
+  const geminiTurn = await tryGeminiConversation(uniqueEnglish, history, userMsg);
+  if (geminiTurn) {
+    return NextResponse.json({
+      aiMessage: geminiTurn.question,
+      hint: formatHint(difficulty, geminiTurn),
+      wordHints: difficulty === 'normal' ? geminiTurn.wordHints : undefined,
+      turnIndex: nextTurnIndex,
+    });
+  }
+
+  const nextTurn =
     uniqueEnglish.length > 0
-      ? buildRecombinedVariation(
-          user.name,
-          uniqueEnglish[nextTurn % uniqueEnglish.length],
-          nextTurn,
+      ? sentenceToNaturalTurn(
+          uniqueEnglish[nextTurnIndex % uniqueEnglish.length],
+          nextTurnIndex,
         )
-      : EASY_STARTER_PATTERNS[nextTurn % EASY_STARTER_PATTERNS.length];
+      : FALLBACK_CONVERSATIONS[nextTurnIndex % FALLBACK_CONVERSATIONS.length];
 
-  const wordCount = userMsg.split(/\s+/).filter(Boolean).length;
-  const praise =
-    wordCount >= 4
-      ? `Awesome, ${user.name}!`
-      : wordCount >= 1
-        ? `Good try!`
-        : `Let's keep going!`;
+  const reaction = buildNaturalReaction(userMsg, nextTurnIndex);
+  const aiMessage = reaction ? `${reaction} ${nextTurn.question}` : nextTurn.question;
 
   return NextResponse.json({
-    aiMessage: `${praise} ${nextItem.question}`,
-    hint: buildHint(difficulty, nextItem.sampleAnswer),
-    turnIndex: nextTurn,
+    aiMessage,
+    hint: formatHint(difficulty, nextTurn),
+    wordHints: difficulty === 'normal' ? nextTurn.wordHints : undefined,
+    turnIndex: nextTurnIndex,
   });
 }

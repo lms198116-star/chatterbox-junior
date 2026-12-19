@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
@@ -10,6 +10,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Mic,
+  Pause,
+  Play,
   Square,
   Volume2,
 } from 'lucide-react';
@@ -33,6 +35,25 @@ function computeWordMatchScore(target: string, spoken: string): number {
   return Math.max(72, Math.min(98, Math.round(70 + ratio * 28)));
 }
 
+type SpeechRecInstance = {
+  lang: string;
+  interimResults: boolean;
+  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+  onend: () => void;
+  onerror: () => void;
+  start: () => void;
+  stop: () => void;
+};
+
+function getSpeechRecConstructor(): (new () => SpeechRecInstance) | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    SpeechRecognition?: new () => SpeechRecInstance;
+    webkitSpeechRecognition?: new () => SpeechRecInstance;
+  };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+}
+
 export default function StudyPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -43,6 +64,8 @@ export default function StudyPage() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [slowMode, setSlowMode] = useState(false);
 
+  const [autoFlow, setAutoFlow] = useState(false);
+  const [autoStatus, setAutoStatus] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordedMap, setRecordedMap] = useState<
     Record<
@@ -57,16 +80,49 @@ export default function StudyPage() {
     >
   >({});
   const [submitting, setSubmitting] = useState(false);
-  const [completedBanner, setCompletedBanner] = useState<{
+  const [completedBanner] = useState<{
     doneAll: boolean;
     coupons: RewardCoupon[];
   } | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const speechRecRef = useRef<{ stop: () => void } | null>(null);
+  const speechRecRef = useRef<SpeechRecInstance | null>(null);
   const transcriptRef = useRef<string>('');
   const recordStartRef = useRef<number>(0);
+
+  const autoFlowRef = useRef(false);
+  const slowModeRef = useRef(false);
+  const assignmentRef = useRef<Assignment | null>(null);
+  const autoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    slowModeRef.current = slowMode;
+  }, [slowMode]);
+
+  useEffect(() => {
+    assignmentRef.current = assignment;
+  }, [assignment]);
+
+  const stopAllAudio = useCallback(() => {
+    if (autoTimerRef.current) {
+      clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = null;
+    }
+    setIsRecording(false);
+    try {
+      speechRecRef.current?.stop();
+    } catch {}
+    speechRecRef.current = null;
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+    } catch {}
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -80,7 +136,6 @@ export default function StudyPage() {
         const data = await res.json();
         if (active && data.assignment) {
           setAssignment(data.assignment);
-          // Restore saved shadowing progress if available
           try {
             const saved = localStorage.getItem(`chatter_j_study_${assignmentId}`);
             if (saved) {
@@ -101,7 +156,6 @@ export default function StudyPage() {
               }
             }
           } catch {}
-          // Mark assignment started (captures startedAt timestamp)
           fetch(`/api/assignments/${assignmentId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -115,11 +169,10 @@ export default function StudyPage() {
 
     return () => {
       active = false;
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      autoFlowRef.current = false;
+      stopAllAudio();
     };
-  }, [assignmentId, router]);
+  }, [assignmentId, router, stopAllAudio]);
 
   useEffect(() => {
     if (!assignment) return;
@@ -141,6 +194,207 @@ export default function StudyPage() {
       );
     } catch {}
   }, [assignment, assignmentId, currentIdx, recordedMap]);
+
+  /**
+   * Hands-free auto-shadowing step:
+   * 1) Native TTS speaks sentence at idx
+   * 2) Automatically starts speech recognition + recording
+   * 3) Once speech is recognized, saves score and automatically moves to idx + 1
+   */
+  const runAutoStep = useCallback((idx: number) => {
+    const currentAssignment = assignmentRef.current;
+    if (!currentAssignment || !autoFlowRef.current) return;
+    const target = currentAssignment.sentences[idx];
+    if (!target) {
+      autoFlowRef.current = false;
+      setAutoFlow(false);
+      setAutoStatus('모든 문장 쉐도잉을 완료했습니다! 아래 완료 제출 버튼을 눌러주세요.');
+      return;
+    }
+
+    setCurrentIdx(idx);
+    setAutoStatus('원어민 음성을 잘 들어보세요...');
+
+    const startAutoListen = async () => {
+      if (!autoFlowRef.current) return;
+      const SpeechRec = getSpeechRecConstructor();
+      if (!SpeechRec) {
+        autoFlowRef.current = false;
+        setAutoFlow(false);
+        setAutoStatus('이 브라우저는 자동 음성인식을 지원하지 않아 수동 녹음을 사용해 주세요.');
+        return;
+      }
+
+      transcriptRef.current = '';
+      recordStartRef.current = Date.now();
+      setIsRecording(true);
+      setAutoStatus('지금 따라 말해보세요! (음성 인식 중...)');
+
+      // Start MediaRecorder in parallel if mic is available
+      let localRecorder: MediaRecorder | null = null;
+      let localStream: MediaStream | null = null;
+      const localChunks: Blob[] = [];
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        localRecorder = new MediaRecorder(localStream);
+        localRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) localChunks.push(e.data);
+        };
+        localRecorder.start();
+        mediaRecorderRef.current = localRecorder;
+      } catch {
+        localRecorder = null;
+      }
+
+      if (!autoFlowRef.current) {
+        try {
+          if (localRecorder && localRecorder.state !== 'inactive') localRecorder.stop();
+          localStream?.getTracks().forEach((t) => t.stop());
+        } catch {}
+        setIsRecording(false);
+        return;
+      }
+
+      let gotResult = false;
+      const rec = new SpeechRec();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+
+      const finishAndAdvance = (spoken: string) => {
+        setIsRecording(false);
+        const accuracy = computeWordMatchScore(target.english, spoken);
+        const elapsedMs = Date.now() - recordStartRef.current;
+        const fluency = Math.min(96, Math.max(82, elapsedMs > 900 ? accuracy - 2 : 85));
+
+        const saveRecord = (audioUrl?: string, audioDataUrl?: string) => {
+          setRecordedMap((prev) => ({
+            ...prev,
+            [target.id]: {
+              audioUrl,
+              audioDataUrl,
+              accuracy,
+              fluency,
+              transcript: spoken,
+            },
+          }));
+        };
+
+        if (localRecorder && localRecorder.state !== 'inactive') {
+          localRecorder.onstop = () => {
+            localStream?.getTracks().forEach((t) => t.stop());
+            const blob = new Blob(localChunks, { type: 'audio/webm' });
+            const audioUrl = URL.createObjectURL(blob);
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const audioDataUrl = typeof reader.result === 'string' ? reader.result : undefined;
+              saveRecord(audioUrl, audioDataUrl);
+            };
+            reader.readAsDataURL(blob);
+          };
+          try {
+            localRecorder.stop();
+          } catch {
+            saveRecord();
+          }
+        } else {
+          localStream?.getTracks().forEach((t) => t.stop());
+          saveRecord();
+        }
+
+        const nextIdx = idx + 1;
+        if (nextIdx < currentAssignment.sentences.length) {
+          setAutoStatus(`인식 완료! (${accuracy}%) 다음 문장으로 넘어갑니다...`);
+          autoTimerRef.current = setTimeout(() => {
+            if (autoFlowRef.current) {
+              runAutoStep(nextIdx);
+            }
+          }, 800);
+        } else {
+          autoFlowRef.current = false;
+          setAutoFlow(false);
+          setAutoStatus('모든 문장 쉐도잉 완료! 아래 완료 제출 버튼을 눌러주세요.');
+        }
+      };
+
+      rec.onresult = (event) => {
+        const text = (event.results?.[0]?.[0]?.transcript || '').trim();
+        if (text && !gotResult) {
+          gotResult = true;
+          transcriptRef.current = text;
+          finishAndAdvance(text);
+        }
+      };
+
+      rec.onerror = () => {
+        setIsRecording(false);
+        try {
+          if (localRecorder && localRecorder.state !== 'inactive') localRecorder.stop();
+          localStream?.getTracks().forEach((t) => t.stop());
+        } catch {}
+      };
+
+      rec.onend = () => {
+        setIsRecording(false);
+        if (!gotResult) {
+          try {
+            if (localRecorder && localRecorder.state !== 'inactive') localRecorder.stop();
+            localStream?.getTracks().forEach((t) => t.stop());
+          } catch {}
+          if (autoFlowRef.current) {
+            setAutoStatus('목소리가 인식되지 않았어요. 다시 따라 말해보세요...');
+            autoTimerRef.current = setTimeout(() => {
+              if (autoFlowRef.current) {
+                startAutoListen();
+              }
+            }, 600);
+          }
+        }
+      };
+
+      try {
+        speechRecRef.current = rec;
+        rec.start();
+      } catch {
+        setIsRecording(false);
+        autoFlowRef.current = false;
+        setAutoFlow(false);
+      }
+    };
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(target.english);
+      utter.lang = 'en-US';
+      utter.rate = slowModeRef.current ? 0.78 : 0.96;
+      utter.onend = () => {
+        if (autoFlowRef.current) {
+          startAutoListen();
+        }
+      };
+      utter.onerror = () => {
+        if (autoFlowRef.current) {
+          startAutoListen();
+        }
+      };
+      window.speechSynthesis.speak(utter);
+    } else {
+      startAutoListen();
+    }
+  }, []);
+
+  const handleToggleAutoFlow = () => {
+    if (autoFlow) {
+      autoFlowRef.current = false;
+      setAutoFlow(false);
+      setAutoStatus(null);
+      stopAllAudio();
+    } else {
+      stopAllAudio();
+      autoFlowRef.current = true;
+      setAutoFlow(true);
+      runAutoStep(currentIdx);
+    }
+  };
 
   if (loading) {
     return (
@@ -191,7 +445,6 @@ export default function StudyPage() {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
     } else {
-      // Fallback recording completion (when mic is unavailable)
       const spoken = transcriptRef.current;
       const accuracy = spoken
         ? computeWordMatchScore(sentence.english, spoken)
@@ -206,6 +459,12 @@ export default function StudyPage() {
   };
 
   const startRecording = async () => {
+    if (autoFlow) {
+      autoFlowRef.current = false;
+      setAutoFlow(false);
+      setAutoStatus(null);
+      stopAllAudio();
+    }
     if (isRecording) {
       stopRecording();
       return;
@@ -215,24 +474,7 @@ export default function StudyPage() {
     recordStartRef.current = Date.now();
     setIsRecording(true);
 
-    // Optional Web Speech Recognition
-    const w = window as unknown as {
-      SpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        start: () => void;
-        stop: () => void;
-      };
-      webkitSpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        start: () => void;
-        stop: () => void;
-      };
-    };
-    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    const SpeechRec = getSpeechRecConstructor();
     if (SpeechRec) {
       try {
         const rec = new SpeechRec();
@@ -242,6 +484,8 @@ export default function StudyPage() {
           const text = event.results?.[0]?.[0]?.transcript || '';
           transcriptRef.current = text;
         };
+        rec.onerror = () => {};
+        rec.onend = () => {};
         rec.start();
         speechRecRef.current = rec;
       } catch {
@@ -249,7 +493,6 @@ export default function StudyPage() {
       }
     }
 
-    // MediaRecorder
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mr = new MediaRecorder(stream);
@@ -286,7 +529,6 @@ export default function StudyPage() {
       mediaRecorderRef.current = mr;
       mr.start();
     } catch {
-      // No microphone available; user can tap Stop after speaking out loud
       mediaRecorderRef.current = null;
     }
   };
@@ -300,6 +542,9 @@ export default function StudyPage() {
   };
 
   const handleCompleteRound = async () => {
+    autoFlowRef.current = false;
+    setAutoFlow(false);
+    stopAllAudio();
     setSubmitting(true);
     const sentenceAnalyses: SentenceAnalysis[] = sentences.map((s) => {
       const rec = recordedMap[s.id];
@@ -349,6 +594,14 @@ export default function StudyPage() {
     }
   };
 
+  const goToSentence = (nextIdx: number) => {
+    autoFlowRef.current = false;
+    setAutoFlow(false);
+    setAutoStatus(null);
+    stopAllAudio();
+    setCurrentIdx(nextIdx);
+  };
+
   const currentRec = recordedMap[sentence.id];
 
   return (
@@ -372,12 +625,35 @@ export default function StudyPage() {
       <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-8 space-y-6">
         {/* Progress Header */}
         <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 p-4">
-          <div className="flex items-center justify-between text-xs font-semibold text-neutral-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-neutral-800">
             <span>{assignment.title}</span>
-            <span>
-              {Math.min(assignment.completedRounds + 1, assignment.targetRounds)}/
-              {assignment.targetRounds}회차
-            </span>
+            <div className="flex items-center gap-2">
+              <span>
+                {Math.min(assignment.completedRounds + 1, assignment.targetRounds)}/
+                {assignment.targetRounds}회차
+              </span>
+              <button
+                type="button"
+                onClick={handleToggleAutoFlow}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  autoFlow
+                    ? 'bg-red-500 text-white hover:bg-red-600'
+                    : 'bg-[#18c2bd] text-white hover:bg-[#0f9f9a]'
+                }`}
+              >
+                {autoFlow ? (
+                  <>
+                    <Pause className="h-3.5 w-3.5" />
+                    자동 쉐도잉 중지
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" />
+                    자동 쉐도잉 시작
+                  </>
+                )}
+              </button>
+            </div>
           </div>
           <div className="mt-2.5 flex items-center gap-3">
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-200">
@@ -391,6 +667,20 @@ export default function StudyPage() {
             </span>
           </div>
         </div>
+
+        {/* Auto-flow live status banner */}
+        {autoStatus && (
+          <div
+            className={`rounded-2xl border px-4 py-3 text-xs font-semibold flex items-center gap-2 ${
+              isRecording
+                ? 'border-red-200 bg-red-50 text-red-700'
+                : 'border-[#18c2bd]/40 bg-[#e6faf9] text-[#0b7a76]'
+            }`}
+          >
+            <Mic className={`h-4 w-4 shrink-0 ${isRecording ? 'animate-pulse text-red-600' : ''}`} />
+            <span>{autoStatus}</span>
+          </div>
+        )}
 
         {/* Completion Banner */}
         {completedBanner && (
@@ -500,7 +790,7 @@ export default function StudyPage() {
         {/* Navigation & Submit */}
         <div className="flex items-center justify-between gap-3">
           <button
-            onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+            onClick={() => goToSentence(Math.max(0, currentIdx - 1))}
             disabled={currentIdx === 0}
             className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-4 py-2.5 text-xs font-semibold text-neutral-700 disabled:opacity-40"
           >
@@ -525,7 +815,7 @@ export default function StudyPage() {
           )}
 
           <button
-            onClick={() => setCurrentIdx((i) => Math.min(sentences.length - 1, i + 1))}
+            onClick={() => goToSentence(Math.min(sentences.length - 1, currentIdx + 1))}
             disabled={currentIdx === sentences.length - 1}
             className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-4 py-2.5 text-xs font-semibold text-neutral-700 disabled:opacity-40"
           >
