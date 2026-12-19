@@ -192,7 +192,7 @@ export default function ParentPage() {
 
         {/* Sent Analysis Reports */}
         <section className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-serif-editorial text-lg font-bold text-neutral-900">
               발송된 쉐도잉 분석지
             </h2>
@@ -201,14 +201,14 @@ export default function ParentPage() {
                 <button
                   type="button"
                   onClick={() => setShadowDatePickerOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
                 >
-                  <Calendar className="h-3.5 w-3.5" />
+                  <Calendar className="h-3.5 w-3.5 shrink-0" />
                   {activeReport?.date || today} · 날짜별로 보기
                 </button>
 
                 {shadowDatePickerOpen && (
-                  <div className="absolute right-0 top-10 z-20 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2">
+                  <div className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2 sm:absolute sm:left-auto sm:right-0 sm:top-10 sm:z-20 sm:w-72 sm:translate-x-0 sm:translate-y-0">
                     <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                       <span>날짜 선택</span>
                       <button
@@ -408,7 +408,7 @@ export default function ParentPage() {
           const visibleFt = data.freeTalkReports.filter((ft) => ft.date === activeFtDate);
           return (
             <section className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-serif-editorial text-lg font-bold text-neutral-900">
                   원어민 프리토킹 분석 리포트
                 </h2>
@@ -416,14 +416,14 @@ export default function ParentPage() {
                   <button
                     type="button"
                     onClick={() => setFtDatePickerOpen((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
                   >
-                    <Calendar className="h-3.5 w-3.5" />
+                    <Calendar className="h-3.5 w-3.5 shrink-0" />
                     {activeFtDate} · 날짜별로 보기
                   </button>
 
                   {ftDatePickerOpen && (
-                    <div className="absolute right-0 top-10 z-20 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2">
+                    <div className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2 sm:absolute sm:left-auto sm:right-0 sm:top-10 sm:z-20 sm:w-72 sm:translate-x-0 sm:translate-y-0">
                       <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                         <span>날짜 선택</span>
                         <button

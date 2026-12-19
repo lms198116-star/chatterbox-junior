@@ -784,14 +784,14 @@ export default function AdminPage() {
                       <button
                         type="button"
                         onClick={() => setHwDatePickerOpen((v) => !v)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
                       >
-                        <Calendar className="h-3.5 w-3.5" />
+                        <Calendar className="h-3.5 w-3.5 shrink-0" />
                         {hwFilterDate || detail.today} · 날짜별로 보기
                       </button>
 
                       {hwDatePickerOpen && (
-                        <div className="absolute right-0 top-10 z-20 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2">
+                        <div className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2 sm:absolute sm:left-auto sm:right-0 sm:top-10 sm:z-20 sm:w-72 sm:translate-x-0 sm:translate-y-0">
                           <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                             <span>날짜 선택</span>
                             <button
@@ -1061,14 +1061,14 @@ export default function AdminPage() {
                       <button
                         type="button"
                         onClick={() => setFtDatePickerOpen((v) => !v)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
                       >
-                        <Calendar className="h-3.5 w-3.5" />
+                        <Calendar className="h-3.5 w-3.5 shrink-0" />
                         {ftFilterDate || detail.today} · 날짜별로 보기
                       </button>
 
                       {ftDatePickerOpen && (
-                        <div className="absolute right-0 top-10 z-20 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2">
+                        <div className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2 sm:absolute sm:left-auto sm:right-0 sm:top-10 sm:z-20 sm:w-72 sm:translate-x-0 sm:translate-y-0">
                           <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                             <span>날짜 선택</span>
                             <button
