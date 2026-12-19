@@ -38,9 +38,13 @@ function computeWordMatchScore(target: string, spoken: string): number {
 type SpeechRecInstance = {
   lang: string;
   interimResults: boolean;
-  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+  onresult: (e: {
+    results: ArrayLike<
+      ArrayLike<{ transcript: string }> & { isFinal?: boolean }
+    >;
+  }) => void;
   onend: () => void;
-  onerror: () => void;
+  onerror: (e?: { error?: string }) => void;
   start: () => void;
   stop: () => void;
 };
@@ -215,7 +219,7 @@ export default function StudyPage() {
     setCurrentIdx(idx);
     setAutoStatus('원어민 음성을 잘 들어보세요...');
 
-    const startAutoListen = async () => {
+    const startAutoListen = () => {
       if (!autoFlowRef.current) return;
       const SpeechRec = getSpeechRecConstructor();
       if (!SpeechRec) {
@@ -230,76 +234,30 @@ export default function StudyPage() {
       setIsRecording(true);
       setAutoStatus('지금 따라 말해보세요! (음성 인식 중...)');
 
-      // Start MediaRecorder in parallel if mic is available
-      let localRecorder: MediaRecorder | null = null;
-      let localStream: MediaStream | null = null;
-      const localChunks: Blob[] = [];
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        localRecorder = new MediaRecorder(localStream);
-        localRecorder.ondataavailable = (e) => {
-          if (e.data.size > 0) localChunks.push(e.data);
-        };
-        localRecorder.start();
-        mediaRecorderRef.current = localRecorder;
-      } catch {
-        localRecorder = null;
-      }
-
-      if (!autoFlowRef.current) {
-        try {
-          if (localRecorder && localRecorder.state !== 'inactive') localRecorder.stop();
-          localStream?.getTracks().forEach((t) => t.stop());
-        } catch {}
-        setIsRecording(false);
-        return;
-      }
-
       let gotResult = false;
+      let latestInterim = '';
+      let permissionBlocked = false;
       const rec = new SpeechRec();
       rec.lang = 'en-US';
-      rec.interimResults = false;
+      rec.interimResults = true;
 
       const finishAndAdvance = (spoken: string) => {
         setIsRecording(false);
+        try {
+          rec.stop();
+        } catch {}
         const accuracy = computeWordMatchScore(target.english, spoken);
         const elapsedMs = Date.now() - recordStartRef.current;
         const fluency = Math.min(96, Math.max(82, elapsedMs > 900 ? accuracy - 2 : 85));
 
-        const saveRecord = (audioUrl?: string, audioDataUrl?: string) => {
-          setRecordedMap((prev) => ({
-            ...prev,
-            [target.id]: {
-              audioUrl,
-              audioDataUrl,
-              accuracy,
-              fluency,
-              transcript: spoken,
-            },
-          }));
-        };
-
-        if (localRecorder && localRecorder.state !== 'inactive') {
-          localRecorder.onstop = () => {
-            localStream?.getTracks().forEach((t) => t.stop());
-            const blob = new Blob(localChunks, { type: 'audio/webm' });
-            const audioUrl = URL.createObjectURL(blob);
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              const audioDataUrl = typeof reader.result === 'string' ? reader.result : undefined;
-              saveRecord(audioUrl, audioDataUrl);
-            };
-            reader.readAsDataURL(blob);
-          };
-          try {
-            localRecorder.stop();
-          } catch {
-            saveRecord();
-          }
-        } else {
-          localStream?.getTracks().forEach((t) => t.stop());
-          saveRecord();
-        }
+        setRecordedMap((prev) => ({
+          ...prev,
+          [target.id]: {
+            accuracy,
+            fluency,
+            transcript: spoken,
+          },
+        }));
 
         const nextIdx = idx + 1;
         if (nextIdx < currentAssignment.sentences.length) {
@@ -317,37 +275,55 @@ export default function StudyPage() {
       };
 
       rec.onresult = (event) => {
-        const text = (event.results?.[0]?.[0]?.transcript || '').trim();
-        if (text && !gotResult) {
+        let finalTranscript = '';
+        let interimTranscript = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const item = event.results[i];
+          const text = (item?.[0]?.transcript || '').trim();
+          if (!text) continue;
+          if (item.isFinal) {
+            finalTranscript += (finalTranscript ? ' ' : '') + text;
+          } else {
+            interimTranscript += (interimTranscript ? ' ' : '') + text;
+          }
+        }
+        if (interimTranscript) {
+          latestInterim = interimTranscript;
+        }
+        if (finalTranscript && !gotResult) {
           gotResult = true;
-          transcriptRef.current = text;
-          finishAndAdvance(text);
+          transcriptRef.current = finalTranscript;
+          finishAndAdvance(finalTranscript);
         }
       };
 
-      rec.onerror = () => {
-        setIsRecording(false);
-        try {
-          if (localRecorder && localRecorder.state !== 'inactive') localRecorder.stop();
-          localStream?.getTracks().forEach((t) => t.stop());
-        } catch {}
+      rec.onerror = (event) => {
+        const err = event?.error || '';
+        if (err === 'not-allowed' || err === 'service-not-allowed') {
+          permissionBlocked = true;
+          autoFlowRef.current = false;
+          setAutoFlow(false);
+          setIsRecording(false);
+          setAutoStatus('마이크 권한이 차단되어 있습니다. 브라우저 설정에서 마이크를 허용해 주세요.');
+        }
       };
 
       rec.onend = () => {
         setIsRecording(false);
-        if (!gotResult) {
-          try {
-            if (localRecorder && localRecorder.state !== 'inactive') localRecorder.stop();
-            localStream?.getTracks().forEach((t) => t.stop());
-          } catch {}
-          if (autoFlowRef.current) {
-            setAutoStatus('목소리가 인식되지 않았어요. 다시 따라 말해보세요...');
-            autoTimerRef.current = setTimeout(() => {
-              if (autoFlowRef.current) {
-                startAutoListen();
-              }
-            }, 600);
-          }
+        if (permissionBlocked) return;
+        if (!gotResult && latestInterim) {
+          gotResult = true;
+          transcriptRef.current = latestInterim;
+          finishAndAdvance(latestInterim);
+          return;
+        }
+        if (!gotResult && autoFlowRef.current) {
+          setAutoStatus('목소리가 인식되지 않았어요. 다시 따라 말해보세요...');
+          autoTimerRef.current = setTimeout(() => {
+            if (autoFlowRef.current) {
+              startAutoListen();
+            }
+          }, 600);
         }
       };
 
@@ -368,12 +344,16 @@ export default function StudyPage() {
       utter.rate = slowModeRef.current ? 0.78 : 0.96;
       utter.onend = () => {
         if (autoFlowRef.current) {
-          startAutoListen();
+          autoTimerRef.current = setTimeout(() => {
+            if (autoFlowRef.current) startAutoListen();
+          }, 250);
         }
       };
       utter.onerror = () => {
         if (autoFlowRef.current) {
-          startAutoListen();
+          autoTimerRef.current = setTimeout(() => {
+            if (autoFlowRef.current) startAutoListen();
+          }, 250);
         }
       };
       window.speechSynthesis.speak(utter);
