@@ -334,63 +334,110 @@ export default function ParentPage() {
                 </div>
               </div>
 
-              {/* Sentence-by-Sentence Accuracy & Fluency */}
-              {/* Sentence-by-Sentence 4-Area Analysis */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold text-neutral-700 uppercase tracking-wider">
-                  문장별 4대 영역 정밀 분석 (엑센트 · 발음 · 유창성 · 자신감)
-                </h4>
-                {(activeReport.sentenceAnalyses || []).map((sa, idx) => {
-                  const accent = sa.accent ?? Math.round((sa.accuracy + sa.fluency) / 2);
-                  const confidence = sa.confidence ?? Math.min(98, sa.fluency + 2);
-                  return (
-                    <div
-                      key={sa.sentenceId}
-                      className="rounded-2xl border border-neutral-200 bg-neutral-50/50 p-4 space-y-3"
-                    >
-                      <div>
-                        <div className="text-sm font-semibold text-neutral-900">
-                          {idx + 1}. {sa.english}
-                        </div>
-                        <div className="text-xs text-neutral-500 mt-0.5">{sa.korean}</div>
-                      </div>
+              {/* Summary 4-Area Analysis & Top 2 Highlights */}
+              {activeReport.sentenceAnalyses && activeReport.sentenceAnalyses.length > 0 && (() => {
+                const list = activeReport.sentenceAnalyses;
+                const count = list.length;
+                const avg = (vals: number[]) =>
+                  Math.round(vals.reduce((a, b) => a + b, 0) / count);
+                const avgAcc = activeReport.overallAccuracy ?? avg(list.map((s) => s.accuracy));
+                const avgFlu = activeReport.overallFluency ?? avg(list.map((s) => s.fluency));
+                const avgAccent =
+                  activeReport.overallAccent ??
+                  avg(list.map((s) => s.accent ?? Math.round((s.accuracy + s.fluency) / 2)));
+                const avgConf =
+                  activeReport.overallConfidence ??
+                  avg(list.map((s) => s.confidence ?? Math.min(98, s.fluency + 2)));
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                        {[
-                          { label: '엑센트', val: accent },
-                          { label: '발음', val: sa.accuracy },
-                          { label: '유창성', val: sa.fluency },
-                          { label: '자신감', val: confidence },
-                        ].map((item) => (
-                          <div key={item.label}>
-                            <div className="flex justify-between text-[11px] text-neutral-600 mb-1">
-                              <span>{item.label}</span>
-                              <span className="font-bold text-neutral-900">{item.val}%</span>
-                            </div>
-                            <div className="h-1.5 overflow-hidden rounded-full bg-neutral-200">
-                              <div
-                                className="h-full rounded-full bg-[#18c2bd]"
-                                style={{ width: `${item.val}%` }}
-                              />
-                            </div>
+                const scored = list.map((sa, idx) => ({
+                  ...sa,
+                  num: idx + 1,
+                  score: Math.round((sa.accuracy + sa.fluency) / 2),
+                }));
+                const topBest = [...scored].sort((a, b) => b.score - a.score).slice(0, 2);
+                const topBestIds = new Set(topBest.map((s) => s.sentenceId));
+                const topNeeds = [...scored]
+                  .sort((a, b) => a.score - b.score)
+                  .filter((s) => !topBestIds.has(s.sentenceId))
+                  .slice(0, 2);
+
+                return (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-neutral-700 uppercase tracking-wider">
+                        전체 4대 영역 평균 요약 (엑센트 · 발음 · 유창성 · 자신감)
+                      </h4>
+                      <span className="text-[11px] font-semibold text-neutral-400">
+                        총 {count}문장
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-2xl border border-neutral-200 bg-neutral-50/50 p-4">
+                      {[
+                        { label: '엑센트', val: avgAccent },
+                        { label: '발음', val: avgAcc },
+                        { label: '유창성', val: avgFlu },
+                        { label: '자신감', val: avgConf },
+                      ].map((item) => (
+                        <div key={item.label}>
+                          <div className="flex justify-between text-[11px] text-neutral-600 mb-1">
+                            <span>{item.label}</span>
+                            <span className="font-bold text-neutral-900">{item.val}%</span>
+                          </div>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-neutral-200">
+                            <div
+                              className="h-full rounded-full bg-[#18c2bd]"
+                              style={{ width: `${item.val}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/70 p-3.5 space-y-1.5">
+                        <div className="text-[11px] font-bold text-emerald-800">
+                          잘한 문장 TOP 2
+                        </div>
+                        {topBest.map((sa) => (
+                          <div
+                            key={sa.sentenceId}
+                            className="flex items-center justify-between gap-2 text-emerald-950"
+                          >
+                            <span className="truncate">
+                              {sa.num}. {sa.english}
+                            </span>
+                            <span className="shrink-0 font-bold text-emerald-700 tabular-nums">
+                              {sa.score}%
+                            </span>
                           </div>
                         ))}
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
-                        <div className="rounded-xl bg-emerald-50/80 border border-emerald-200/70 px-3 py-2 text-emerald-900">
-                          <strong className="font-bold">잘한 점:</strong>{' '}
-                          {sa.wellDone || '문장 전체의 리듬과 발성이 안정적입니다.'}
+                      {topNeeds.length > 0 && (
+                        <div className="rounded-2xl border border-amber-200/70 bg-amber-50/70 p-3.5 space-y-1.5">
+                          <div className="text-[11px] font-bold text-amber-800">
+                            집중 연습 문장 TOP 2
+                          </div>
+                          {topNeeds.map((sa) => (
+                            <div
+                              key={sa.sentenceId}
+                              className="flex items-center justify-between gap-2 text-amber-950"
+                            >
+                              <span className="truncate">
+                                {sa.num}. {sa.english}
+                              </span>
+                              <span className="shrink-0 font-bold text-amber-700 tabular-nums">
+                                {sa.score}%
+                              </span>
+                            </div>
+                          ))}
                         </div>
-                        <div className="rounded-xl bg-amber-50/80 border border-amber-200/70 px-3 py-2 text-amber-900">
-                          <strong className="font-bold">보완할 점:</strong>{' '}
-                          {sa.toImprove || '강세 단어의 끝소리를 조금 더 또렷하게 발음해 보세요.'}
-                        </div>
-                      </div>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })()}
 
               {/* 정밀분석코멘트 & Teacher Comment */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">

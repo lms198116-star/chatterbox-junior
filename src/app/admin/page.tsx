@@ -922,27 +922,62 @@ export default function AdminPage() {
               </div>
               </div>
 
-                            {hw.sentenceAnalyses && hw.sentenceAnalyses.length > 0 && (
-                              <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3.5">
-                                <div className="text-[11px] font-semibold text-slate-400 mb-1">
-                                  문장별 정확도 · 유창성
-              </div>
-                                {hw.sentenceAnalyses.map((sa, idx) => (
-                                  <div
-                                    key={sa.sentenceId}
-                                    className="flex flex-wrap items-center justify-between gap-2 text-xs py-1 border-b last:border-b-0 border-slate-100"
-                                  >
-                                    <span className="text-slate-800">
-                                      {idx + 1}. {sa.english}
-                                    </span>
-                                    <span className="text-slate-500 tabular-nums">
-                                      정확도 <strong className="text-slate-900">{sa.accuracy}%</strong>{' '}
-                                      · 유창성 <strong className="text-slate-900">{sa.fluency}%</strong>
-                                    </span>
-              </div>
-                                ))}
-              </div>
-                            )}
+                            {hw.sentenceAnalyses && hw.sentenceAnalyses.length > 0 && (() => {
+                              const list = hw.sentenceAnalyses;
+                              const count = list.length;
+                              const avg = (vals: number[]) => Math.round(vals.reduce((a, b) => a + b, 0) / count);
+                              const avgAcc = hw.overallAccuracy ?? avg(list.map((x) => x.accuracy));
+                              const avgFlu = hw.overallFluency ?? avg(list.map((x) => x.fluency));
+                              const avgAccent = hw.overallAccent ?? avg(list.map((x) => x.accent ?? x.accuracy));
+                              const avgConf = hw.overallConfidence ?? avg(list.map((x) => x.confidence ?? x.fluency));
+                              const scored = list.map((sa, idx) => ({ ...sa, num: idx + 1, score: Math.round((sa.accuracy + sa.fluency) / 2) }));
+                              const topBest = [...scored].sort((a, b) => b.score - a.score).slice(0, 2);
+                              const topBestIds = new Set(topBest.map((x) => x.sentenceId));
+                              const topNeeds = [...scored].sort((a, b) => a.score - b.score).filter((x) => !topBestIds.has(x.sentenceId)).slice(0, 2);
+                              return (
+                                <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5">
+                                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                                    <span>전체 4대 영역 평균 요약</span>
+                                    <span>총 {count}문장</span>
+                                  </div>
+                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    {[
+                                      { label: '정확도(발음)', value: avgAcc },
+                                      { label: '유창성', value: avgFlu },
+                                      { label: '엑센트', value: avgAccent },
+                                      { label: '자신감', value: avgConf },
+                                    ].map((item) => (
+                                      <div key={item.label} className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 text-center">
+                                        <div className="text-[10px] font-medium text-slate-500">{item.label}</div>
+                                        <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">{item.value}%</div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                    <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 p-2.5 space-y-1">
+                                      <div className="text-[11px] font-bold text-emerald-700">잘한 문장 TOP 2</div>
+                                      {topBest.map((sa) => (
+                                        <div key={sa.sentenceId} className="flex items-center justify-between gap-2 text-xs text-slate-700">
+                                          <span className="truncate">{sa.num}. {sa.english}</span>
+                                          <span className="shrink-0 font-semibold text-emerald-700 tabular-nums">{sa.score}%</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                    {topNeeds.length > 0 && (
+                                      <div className="rounded-lg border border-amber-100 bg-amber-50/50 p-2.5 space-y-1">
+                                        <div className="text-[11px] font-bold text-amber-700">집중 연습 문장 TOP 2</div>
+                                        {topNeeds.map((sa) => (
+                                          <div key={sa.sentenceId} className="flex items-center justify-between gap-2 text-xs text-slate-700">
+                                            <span className="truncate">{sa.num}. {sa.english}</span>
+                                            <span className="shrink-0 font-semibold text-amber-700 tabular-nums">{sa.score}%</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })()}
 
                             {hw.aiComment && (
                               <div className="rounded-xl border border-[#18c2bd]/30 bg-[#e6faf9]/50 p-3.5 text-xs text-slate-700 leading-relaxed">
