@@ -17,6 +17,7 @@ import { Navbar } from '@/components/Navbar';
 import { MissionCalendarModal } from '@/components/MissionCalendarModal';
 import { ShadowingScheduleModal } from '@/components/ShadowingScheduleModal';
 import { ScheduleNotificationBanner } from '@/components/ScheduleNotificationBanner';
+import { ClassNotesViewer } from '@/components/ClassNotesViewer';
 import type { Assignment, FreeTalkReport, RewardCoupon, SessionUser } from '@/lib/types';
 
 interface ParentReportsResponse {
@@ -603,6 +604,7 @@ export default function ParentPage() {
             </section>
           );
         })()}
+        <ClassNotesViewer studentName={student.name} />
       </main>
 
       <MissionCalendarModal

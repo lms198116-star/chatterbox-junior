@@ -14,6 +14,7 @@ import {
 import { Navbar } from './Navbar';
 import { MissionCalendarModal } from './MissionCalendarModal';
 import { ScheduleNotificationBanner } from './ScheduleNotificationBanner';
+import { ClassNotesViewer } from './ClassNotesViewer';
 import type { Assignment, ProgressNote, RewardCoupon, SessionUser } from '@/lib/types';
 
 interface StudentDashboardProps {
@@ -204,6 +205,8 @@ export function StudentDashboard({
             </Link>
           </div>
         </section>
+
+        {user && <ClassNotesViewer studentName={user.name} />}
       </main>
 
       <MissionCalendarModal

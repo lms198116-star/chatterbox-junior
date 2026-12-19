@@ -133,6 +133,17 @@ export interface ScheduleNotification {
   read: boolean;
 }
 
+export interface ClassNote {
+  id: string;
+  studentId: string;
+  date: string; // YYYY-MM-DD
+  title: string;
+  htmlContent: string;
+  sentToStudent: boolean;
+  sentToParent: boolean;
+  updatedAt: string;
+}
+
 export interface AppDatabase {
   users: UserAccount[];
   assignments: Assignment[];
@@ -143,6 +154,7 @@ export interface AppDatabase {
   freeTalkReports?: FreeTalkReport[];
   shadowingSchedules?: Record<string, ShadowingSchedule>;
   scheduleNotifications?: ScheduleNotification[];
+  classNotes?: ClassNote[];
 }
 
 export interface SessionUser {

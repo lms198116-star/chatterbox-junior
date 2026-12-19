@@ -10,6 +10,7 @@ import {
   Clock,
   Headphones,
   Pause,
+  PenLine,
   Play,
   Plus,
   Search,
@@ -25,6 +26,7 @@ import {
 import { Navbar } from '@/components/Navbar';
 import { MissionCalendarModal } from '@/components/MissionCalendarModal';
 import { MonthlyReportModal } from '@/components/MonthlyReportModal';
+import { ClassNoteModal } from '@/components/ClassNoteModal';
 import type {
   Assignment,
   FreeTalkReport,
@@ -87,6 +89,7 @@ export default function AdminPage() {
 
   // Add student modal
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [classNoteModalOpen, setClassNoteModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('1234');
@@ -708,10 +711,20 @@ export default function AdminPage() {
 
                 {/* 1. Assign Homework */}
                 <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-bold text-slate-900">
-                      1. 오늘 쉐도잉 숙제 배부
-                    </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <h3 className="text-base font-bold text-slate-900">
+                        1. 오늘 쉐도잉 숙제 배부
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setClassNoteModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#18c2bd]/60 bg-[#e6faf9] px-3 py-1 text-xs font-bold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
+                      >
+                        <PenLine className="h-3.5 w-3.5" />
+                        필기
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setHwSentences('')}
@@ -1554,6 +1567,16 @@ export default function AdminPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {detail && (
+        <ClassNoteModal
+          open={classNoteModalOpen}
+          onClose={() => setClassNoteModalOpen(false)}
+          studentId={detail.student.id}
+          studentName={detail.student.name}
+          defaultDate={hwDate || detail.today}
+        />
       )}
     </div>
   );
