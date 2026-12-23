@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readDb } from '@/lib/db';
+import { readDbAsync } from '@/lib/db';
 import { encodeSessionToken, SESSION_COOKIE_NAME } from '@/lib/auth';
 import type { SessionUser } from '@/lib/types';
 
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as { username?: string; password?: string };
-    const username = (body.username || '').trim();
-    const password = (body.password || '').trim();
+    const username = (body.username || '').trim().normalize('NFC');
+    const password = (body.password || '').trim().normalize('NFC');
 
     if (!username || !password) {
       return NextResponse.json(
@@ -16,9 +16,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const db = readDb();
+    const db = await readDbAsync();
     const user = db.users.find(
-      (u) => u.username.toLowerCase() === username.toLowerCase() && u.password === password,
+      (u) =>
+        u.username.trim().normalize('NFC').toLowerCase() === username.toLowerCase() &&
+        u.password.trim().normalize('NFC') === password,
     );
 
     if (!user) {

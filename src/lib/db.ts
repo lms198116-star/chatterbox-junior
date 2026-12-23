@@ -386,6 +386,27 @@ export function readDb(): AppDatabase {
   return memoryDb;
 }
 
+/**
+ * Awaits Firestore so cold-start serverless instances always have the latest
+ * users/assignments before verifying credentials or reading critical state.
+ */
+export async function readDbAsync(): Promise<AppDatabase> {
+  const base = readDb();
+  const fsDb = getFirestoreDb();
+  if (!fsDb) return base;
+
+  try {
+    const snap = await fsDb.collection('chatterbox_junior').doc('state').get();
+    if (snap.exists) {
+      memoryDb = snap.data() as AppDatabase;
+      firestoreSynced = true;
+      return memoryDb;
+    }
+  } catch {}
+
+  return base;
+}
+
 export function writeDb(db: AppDatabase): void {
   memoryDb = db;
   try {
