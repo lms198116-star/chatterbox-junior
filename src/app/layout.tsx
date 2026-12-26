@@ -50,8 +50,16 @@ export default function RootLayout({
     <html
       lang="ko"
       className={`${notoSansKr.variable} ${notoSerifKr.variable} ${playfair.variable} h-full antialiased`}
+      style={{ colorScheme: "only light" }}
     >
-      <body className="min-h-full bg-white text-neutral-900 font-sans flex flex-col">
+      <head>
+        <meta name="color-scheme" content="only light" />
+        <meta name="supported-color-schemes" content="light" />
+      </head>
+      <body
+        className="min-h-full bg-white text-neutral-900 font-sans flex flex-col"
+        style={{ colorScheme: "only light" }}
+      >
         {children}
         <InstallAppBanner />
       </body>

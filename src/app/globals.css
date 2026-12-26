@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light only;
+  color-scheme: only light;
   --background: #ffffff;
   --foreground: #0f172a;
   --accent: #18c2bd;
@@ -10,8 +10,8 @@
 }
 
 html {
-  color-scheme: light only;
-  background-color: #ffffff;
+  color-scheme: only light !important;
+  background-color: #ffffff !important;
 }
 
 @theme inline {
@@ -23,9 +23,11 @@ html {
 }
 
 body {
-  background: linear-gradient(180deg, #effcfb 0%, #f8fbfb 240px, #ffffff 100%);
+  color-scheme: only light !important;
+  background: linear-gradient(180deg, #effcfb 0%, #f8fbfb 240px, #ffffff 100%) !important;
+  background-color: #ffffff !important;
   min-height: 100vh;
-  color: #0f172a;
+  color: #0f172a !important;
   font-family: var(--font-sans);
 }
 
