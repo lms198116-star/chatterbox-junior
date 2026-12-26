@@ -57,10 +57,10 @@ export default function HomeworksPage() {
         </h1>
 
         {/* Filter Tabs */}
-        <div className="mt-5 flex gap-2 border-b border-neutral-100 pb-4">
+        <div className="mt-5 flex flex-wrap gap-2 border-b border-neutral-100 pb-4">
           <button
             onClick={() => setFilter('todo')}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+            className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
               filter === 'todo'
                 ? 'bg-neutral-900 text-white'
                 : 'border border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400'
@@ -70,7 +70,7 @@ export default function HomeworksPage() {
           </button>
           <button
             onClick={() => setFilter('done')}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+            className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
               filter === 'done'
                 ? 'bg-neutral-900 text-white'
                 : 'border border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400'
@@ -80,7 +80,7 @@ export default function HomeworksPage() {
           </button>
           <button
             onClick={() => setFilter('all')}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+            className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
               filter === 'all'
                 ? 'bg-neutral-900 text-white'
                 : 'border border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400'
@@ -106,21 +106,21 @@ export default function HomeworksPage() {
                   key={hw.id}
                   className="rounded-3xl border border-neutral-200 bg-white p-6 shadow-xs"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-neutral-500">{hw.date}</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-0.5 font-semibold text-neutral-700">
-                        <Puzzle className="h-3 w-3" />
+                  <div className="space-y-2 text-xs">
+                    <div className="font-semibold text-neutral-500">{hw.date}</div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-semibold text-neutral-700">
+                        <Puzzle className="h-3 w-3 shrink-0" />
                         2단계 퍼즐 ({hw.puzzleCompletedRounds ?? 0}/{hw.targetRounds}회)
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 font-semibold ${
                           isDone
                             ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
                             : 'border border-neutral-200 bg-neutral-50 text-neutral-700'
                         }`}
                       >
-                        {isDone && <CheckCircle2 className="h-3 w-3" />}
+                        {isDone && <CheckCircle2 className="h-3 w-3 shrink-0" />}
                         쉐도잉 ({hw.completedRounds}/{hw.targetRounds}회)
                       </span>
                     </div>
