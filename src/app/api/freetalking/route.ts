@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { readDb } from '@/lib/db';
+import { readDbAsync } from '@/lib/db';
 
 type Difficulty = 'easy' | 'normal' | 'hard';
 
@@ -305,39 +305,86 @@ function formatHint(difficulty: Difficulty, turn: ConversationTurn): string | nu
 }
 
 /**
- * Optional Gemini-powered natural conversation when GEMINI_API_KEY is configured.
- * Falls back cleanly to the structure-aware local engine if unavailable.
+ * Selects a balanced pool of up to maxCount sentences covering BOTH recent
+ * and older accumulated homework so previous lessons are actively reviewed.
+ */
+function selectAccumulatedReviewPool(sentences: string[], maxCount = 45): string[] {
+  if (sentences.length <= maxCount) return sentences;
+  const recentCount = Math.ceil(maxCount * 0.5);
+  const olderCount = maxCount - recentCount;
+  const recent = sentences.slice(0, recentCount);
+  const olderPool = sentences.slice(recentCount);
+  const step = Math.max(1, Math.floor(olderPool.length / olderCount));
+  const older: string[] = [];
+  for (let i = 0; i < olderPool.length && older.length < olderCount; i += step) {
+    older.push(olderPool[i]);
+  }
+  return [...recent, ...older];
+}
+
+/**
+ * Gemini-powered natural conversation that reviews accumulated homework patterns
+ * with proactive, clear questions and strict difficulty level control.
  */
 async function tryGeminiConversation(
   sentences: string[],
+  difficulty: Difficulty,
   history: HistoryMessage[],
   userMsg: string | null,
+  turnIndex: number,
 ): Promise<ConversationTurn | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || sentences.length === 0) return null;
 
-  const systemPrompt = `You are a friendly native English speaker having a natural, everyday conversation with an elementary/middle school student.
-The student's recent shadowing homework sentences are:
-${sentences.slice(0, 15).map((s, i) => `${i + 1}. ${s}`).join('\n')}
+  const reviewPool = selectAccumulatedReviewPool(sentences, 45);
+  const focusSentence = reviewPool[turnIndex % reviewPool.length];
 
-Rules:
+  const levelInstruction =
+    difficulty === 'easy'
+      ? `DIFFICULTY LEVEL: BEGINNER (초급)
+- STRICTLY stay within the vocabulary and grammar level of the accumulated homework sentences above. Do NOT use harder grammar, idioms, or unfamiliar words beyond the homework level.
+- Ask ONE very clear, short, easy-to-answer question (such as a clear Yes/No or A-or-B choice question) so the student immediately knows how to answer.
+- Use the exact same sentence pattern as the homework and swap only 1 simple, familiar word (e.g., school/park/home, I/she/he/my friend, morning/after school) to create a natural daily situation.
+- "sampleAnswer" MUST be a short, simple 1-sentence answer matching the homework pattern.`
+      : difficulty === 'normal'
+        ? `DIFFICULTY LEVEL: INTERMEDIATE (중급)
+- STRICTLY stay within the grammar level of the accumulated homework sentences above. Do NOT jump above the homework's grammar structures or use advanced vocabulary.
+- Proactively lead with a clear, natural daily-life question that uses the SAME sentence patterns from the accumulated homework while naturally swapping words (subject, place, food, activity, time) to create varied everyday situations.
+- "sampleAnswer" MUST be a natural 1-sentence reply using that homework pattern.`
+        : `DIFFICULTY LEVEL: ADVANCED (고급)
+- Use the accumulated homework patterns as a natural foundation for a lively, realistic everyday conversation.
+- Proactively ask a clear, engaging follow-up question that encourages the student to answer in full sentences.`;
+
+  const systemPrompt = `You are a warm, friendly native English speaker having a natural everyday conversation with a student to review their accumulated shadowing homework.
+
+Accumulated shadowing homework sentences (includes BOTH today's and past homework):
+${reviewPool.map((s, i) => `${i + 1}. ${s}`).join('\n')}
+
+Suggested pattern to weave naturally into this turn (rotate across different accumulated patterns, not just one):
+"${focusSentence}"
+
+${levelInstruction}
+
+Core Rules:
 - NEVER call the student by name.
-- NEVER explain grammar, NEVER say "Let's practice", "Let's remix your homework", or "Can you say...".
-- Understand the overall topics and sentence structures of the homework, and lead a natural daily-life conversation that encourages the student to reply using those structures naturally.
-- Keep your reply short (1-2 natural conversational sentences).
+- NEVER explain grammar, NEVER say "Let's practice", "Let's remix your homework", "Good try", or "Can you say...".
+- ALWAYS lead proactively with a CLEAR, specific question that the student can answer unambiguously (avoid vague questions like "Tell me anything" or "What else?").
+- Create natural, varied everyday situations by keeping the homework's sentence pattern and swapping only the words (person, place, object, time, activity).
+- Keep your response concise (1 short natural reaction + 1 clear question).
+- Do NOT repeat a question already asked in the conversation history.
 - Return ONLY valid JSON with keys:
-  - "question": your natural conversational reply + next question in English
-  - "sampleAnswer": one natural full English sentence the student could reply with (using the homework's structure)
+  - "question": your natural reaction (if replying) + 1 clear conversational question in English
+  - "sampleAnswer": 1 natural, complete English sentence the student can reply with (following the homework pattern)
   - "wordHints": array of 2 to 4 key English words from sampleAnswer`;
 
   const conversationContext = history
-    .slice(-8)
+    .slice(-10)
     .map((m) => `${m.sender === 'ai' ? 'Speaker' : 'Student'}: ${m.text}`)
     .join('\n');
 
   const prompt = userMsg
-    ? `${systemPrompt}\n\nConversation so far:\n${conversationContext}\nStudent: ${userMsg}\n\nRespond naturally to what the student said and continue the conversation.`
-    : `${systemPrompt}\n\nStart the conversation naturally with a friendly everyday question related to the homework topics.`;
+    ? `${systemPrompt}\n\nConversation so far:\n${conversationContext}\nStudent: ${userMsg}\n\nReact naturally in a few words, then proactively ask the next clear question using a pattern from the accumulated homework (swapping words naturally for a new everyday situation).`
+    : `${systemPrompt}\n\nStart the conversation naturally with a friendly greeting and ONE clear, easy-to-answer everyday question based on the accumulated homework patterns.`;
 
   try {
     const res = await fetch(
@@ -348,7 +395,7 @@ Rules:
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.7,
+            temperature: difficulty === 'hard' ? 0.75 : 0.55,
             responseMimeType: 'application/json',
           },
         }),
@@ -377,13 +424,16 @@ Rules:
   }
 }
 
-function getStudentHomeworkSentences(studentId: string): string[] {
-  const db = readDb();
+async function getStudentHomeworkSentences(studentId: string): Promise<string[]> {
+  const db = await readDbAsync();
   const assignments = db.assignments
     .filter((a) => a.studentId === studentId)
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const learned = assignments.flatMap((a) => a.sentences).map((s) => s.english.trim()).filter(Boolean);
+  const learned = assignments
+    .flatMap((a) => a.sentences)
+    .map((s) => s.english.trim())
+    .filter(Boolean);
   return Array.from(new Set(learned));
 }
 
@@ -394,9 +444,9 @@ export async function GET(req: NextRequest) {
   }
 
   const difficulty = (req.nextUrl.searchParams.get('difficulty') || 'easy') as Difficulty;
-  const uniqueEnglish = getStudentHomeworkSentences(user.id);
+  const uniqueEnglish = await getStudentHomeworkSentences(user.id);
 
-  const geminiTurn = await tryGeminiConversation(uniqueEnglish, [], null);
+  const geminiTurn = await tryGeminiConversation(uniqueEnglish, difficulty, [], null, 0);
   const firstTurn =
     geminiTurn ||
     (uniqueEnglish.length > 0
@@ -430,9 +480,15 @@ export async function POST(req: NextRequest) {
   const nextTurnIndex = (body.turnIndex ?? 0) + 1;
   const history = Array.isArray(body.history) ? body.history : [];
 
-  const uniqueEnglish = getStudentHomeworkSentences(user.id);
+  const uniqueEnglish = await getStudentHomeworkSentences(user.id);
 
-  const geminiTurn = await tryGeminiConversation(uniqueEnglish, history, userMsg);
+  const geminiTurn = await tryGeminiConversation(
+    uniqueEnglish,
+    difficulty,
+    history,
+    userMsg,
+    nextTurnIndex,
+  );
   if (geminiTurn) {
     return NextResponse.json({
       aiMessage: geminiTurn.question,

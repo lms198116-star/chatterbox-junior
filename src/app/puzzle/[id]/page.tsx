@@ -118,7 +118,7 @@ export default function PuzzleGamePage() {
             }
           } catch {}
           if (!restored) {
-            setQueue(shuffleArray(hw.sentences));
+            setQueue(shuffleArray(hw.sentences).slice(0, 20));
           }
         }
       })
@@ -266,7 +266,7 @@ export default function PuzzleGamePage() {
 
   const handleReplay = () => {
     if (!assignment) return;
-    setQueue(shuffleArray(assignment.sentences));
+    setQueue(shuffleArray(assignment.sentences).slice(0, 20));
     setQueueIdx(0);
     setMissedQueue([]);
     setFirstTryCorrect(0);
@@ -527,13 +527,13 @@ export default function PuzzleGamePage() {
               <div>
                 <div className="text-xs text-neutral-500">학습한 전체 문장</div>
                 <div className="mt-1 text-lg font-bold text-neutral-900">
-                  {assignment.sentences.length}문장
+                  {Math.min(20, assignment.sentences.length)}문장
                 </div>
               </div>
               <div>
                 <div className="text-xs text-neutral-500">첫 시도 완벽 정답</div>
                 <div className="mt-1 text-lg font-bold text-emerald-700">
-                  {firstTryCorrect} / {assignment.sentences.length}
+                  {firstTryCorrect} / {Math.min(20, assignment.sentences.length)}
                 </div>
               </div>
             </div>

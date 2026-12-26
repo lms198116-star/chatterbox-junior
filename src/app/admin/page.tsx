@@ -27,6 +27,7 @@ import { Navbar } from '@/components/Navbar';
 import { MissionCalendarModal } from '@/components/MissionCalendarModal';
 import { MonthlyReportModal } from '@/components/MonthlyReportModal';
 import { ClassNoteModal } from '@/components/ClassNoteModal';
+import { LessonCoachPanel } from '@/components/LessonCoachPanel';
 import type {
   Assignment,
   FreeTalkReport,
@@ -502,14 +503,14 @@ export default function AdminPage() {
             </div>
 
             <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-xs">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e6faf9] text-[#0f9f9a]">
-                <UserCheck className="h-5 w-5" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-500">
+                <Clock className="h-5 w-5" />
               </div>
               <div>
-                <div className="text-[11px] font-medium text-slate-400">학부모 발송</div>
-                <div className="text-base font-bold text-slate-900 tabular-nums">
-                  {sentTodayCount}명
-              </div>
+                <div className="text-[11px] font-medium text-slate-400">미완료 학생</div>
+                <div className="text-base font-bold text-rose-600 tabular-nums">
+                  {Math.max(0, students.length - completedTodayCount)}명
+                </div>
               </div>
             </div>
           </div>
@@ -709,83 +710,20 @@ export default function AdminPage() {
                   )}
                 </section>
 
-                {/* 1. Assign Homework */}
-                <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <h3 className="text-base font-bold text-slate-900">
-                        1. 오늘 쉐도잉 숙제 배부
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setClassNoteModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#18c2bd]/60 bg-[#e6faf9] px-3 py-1 text-xs font-bold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
-                      >
-                        <PenLine className="h-3.5 w-3.5" />
-                        필기
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setHwSentences('')}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-500 hover:border-red-300 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      내용 삭제
-                    </button>
-              </div>
-                  <form onSubmit={handleAssignHomework} className="space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          날짜
-                        </label>
-                        <input
-                          type="date"
-                          value={hwDate}
-                          onChange={(e) => setHwDate(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm outline-none focus:border-[#18c2bd] focus:bg-white"
-                          required
-                        />
-              </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          목표 반복 회차
-                        </label>
-                        <select
-                          value={hwRounds}
-                          onChange={(e) => setHwRounds(Number(e.target.value))}
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm outline-none focus:border-[#18c2bd] focus:bg-white"
-                        >
-                          <option value={1}>1회 (기본)</option>
-                          <option value={2}>2회</option>
-                          <option value={3}>3회</option>
-                        </select>
-              </div>
-              </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        수업 문장 붙여넣기 (줄마다 <code>영어 문장 | 한국어 뜻</code> 형식)
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={hwSentences}
-                        onChange={(e) => setHwSentences(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 text-sm outline-none focus:border-[#18c2bd] focus:bg-white"
-                      />
-              </div>
-
-                    <button
-                      type="submit"
-                      disabled={hwSaving}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#18c2bd] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0f9f9a] disabled:opacity-50"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      {hwSaving ? '배부 중...' : `${detail.student.name} 학생에게 숙제 배부하기`}
-                    </button>
-                  </form>
-                </section>
+                {/* 1. 25-Min Pattern Conversation Lesson & Homework */}
+                <LessonCoachPanel
+                  studentId={detail.student.id}
+                  studentName={detail.student.name}
+                  today={detail.today}
+                  onOpenClassNote={() => setClassNoteModalOpen(true)}
+                  onHomeworkAssigned={async () => {
+                    if (selectedId) {
+                      await refreshStudentDetail(selectedId);
+                      await fetchStudents(query);
+                      showToast('오늘 배운 문장이 쉐도잉 숙제로 배부되었습니다.');
+                    }
+                  }}
+                />
 
                 {/* 2. Homework Status & Parent Feedback Dispatch */}
                 <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-4">

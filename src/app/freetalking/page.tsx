@@ -22,9 +22,9 @@ interface ChatMessage {
 }
 
 const DIFFICULTY_OPTIONS: { id: Difficulty; label: string; desc: string }[] = [
-  { id: 'easy', label: 'EASY', desc: '대답 문장 보며 대화' },
-  { id: 'normal', label: 'NORMAL', desc: '단어 힌트 보며 대화' },
-  { id: 'hard', label: 'HARD', desc: '힌트 없이 자유 대화' },
+  { id: 'easy', label: '초급 · EASY', desc: '누적 숙제 수준 · 문장 힌트' },
+  { id: 'normal', label: '중급 · NORMAL', desc: '누적 숙제 수준 · 단어 힌트' },
+  { id: 'hard', label: '고급 · HARD', desc: '자유 대화 · 힌트 없음' },
 ];
 
 export default function FreeTalkingPage() {
@@ -298,7 +298,7 @@ export default function FreeTalkingPage() {
         <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-bold text-slate-900">
-              난이도 선택 <span className="text-slate-400 font-normal">(숙제 패턴 {learnedCount}개 연동)</span>
+              난이도 선택 <span className="text-slate-400 font-normal">(누적 숙제 {learnedCount}문장 복습 연동)</span>
             </span>
             <div className="flex items-center gap-2">
               <button
