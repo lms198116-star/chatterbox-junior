@@ -715,6 +715,7 @@ export default function AdminPage() {
                   studentId={detail.student.id}
                   studentName={detail.student.name}
                   today={detail.today}
+                  assignments={detail.assignments}
                   onOpenClassNote={() => setClassNoteModalOpen(true)}
                   onHomeworkAssigned={async () => {
                     if (selectedId) {
@@ -931,7 +932,7 @@ export default function AdminPage() {
                             })()}
 
                             {hw.aiComment && (
-                              <div className="rounded-xl border border-[#18c2bd]/30 bg-[#e6faf9]/50 p-3.5 text-xs text-slate-700 leading-relaxed">
+                              <div className="rounded-xl border border-[#18c2bd]/30 bg-[#e6faf9]/50 p-3.5 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
                                 <div className="flex items-center gap-1 font-semibold text-[#0b7a76] mb-1">
                                   <Sparkles className="h-3.5 w-3.5" />
                                   정밀분석코멘트

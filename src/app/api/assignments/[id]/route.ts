@@ -2,13 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import {
   computeUpdatedAssignmentStats,
-  generateAiShadowingComment,
   getMonthKey,
-  readDb,
+  readDbAsync,
   syncMonthCoupons,
   translateEnToKo,
   writeDb,
 } from '@/lib/db';
+import { generateGeminiShadowingComment } from '@/lib/ai-analysis';
 import type { SentenceAnalysis } from '@/lib/types';
 
 export async function GET(
@@ -21,7 +21,7 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const db = readDb();
+  const db = await readDbAsync();
   const assignment = db.assignments.find((a) => a.id === id);
 
   if (!assignment) {
@@ -68,7 +68,7 @@ export async function PATCH(
     sentenceAnalyses?: SentenceAnalysis[];
   };
 
-  const db = readDb();
+  const db = await readDbAsync();
   const idx = db.assignments.findIndex((a) => a.id === id);
   if (idx === -1) {
     return NextResponse.json({ error: '과제를 찾을 수 없습니다.' }, { status: 404 });
@@ -106,7 +106,7 @@ export async function PATCH(
       assignment.overallConfidence = stats.overallConfidence;
 
       const student = db.users.find((u) => u.id === assignment.studentId);
-      assignment.aiComment = generateAiShadowingComment(
+      assignment.aiComment = await generateGeminiShadowingComment(
         student?.name || '학생',
         stats.overallAccuracy,
         stats.overallFluency,
@@ -140,7 +140,7 @@ export async function PATCH(
       assignment.overallConfidence = stats.overallConfidence;
 
       const student = db.users.find((u) => u.id === assignment.studentId);
-      assignment.aiComment = generateAiShadowingComment(
+      assignment.aiComment = await generateGeminiShadowingComment(
         student?.name || '학생',
         stats.overallAccuracy,
         stats.overallFluency,

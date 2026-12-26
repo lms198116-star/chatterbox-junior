@@ -447,7 +447,7 @@ export default function ParentPage() {
                     <Sparkles className="h-4 w-4 text-[#0f9f9a]" />
                     정밀분석코멘트
                   </div>
-                  <p className="text-xs leading-relaxed text-neutral-700">
+                  <p className="text-xs leading-relaxed text-neutral-700 whitespace-pre-line">
                     {activeReport.aiComment || '정밀분석코멘트가 없습니다.'}
                   </p>
                 </div>

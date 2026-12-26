@@ -15,9 +15,10 @@ import {
   RefreshCw,
   Send,
   Sparkles,
+  Trash2,
   Volume2,
 } from 'lucide-react';
-import type { CurriculumLesson, StudentCurriculumProgress } from '@/lib/types';
+import type { Assignment, CurriculumLesson, StudentCurriculumProgress } from '@/lib/types';
 import type { LessonScriptResponse } from '@/app/api/admin/lesson-script/route';
 
 interface CatalogItem {
@@ -35,6 +36,7 @@ interface LessonCoachPanelProps {
   studentId: string;
   studentName: string;
   today: string;
+  assignments: Assignment[];
   onOpenClassNote: () => void;
   onHomeworkAssigned: () => Promise<void> | void;
 }
@@ -43,6 +45,7 @@ export function LessonCoachPanel({
   studentId,
   studentName,
   today,
+  assignments,
   onOpenClassNote,
   onHomeworkAssigned,
 }: LessonCoachPanelProps) {
@@ -198,6 +201,33 @@ export function LessonCoachPanel({
   };
 
   const combinedHomework = getCombinedHomeworkSentences();
+
+  const existingHwForDate = assignments.find((a) => a.date === hwDate) || null;
+
+  const handleDeleteAssignedHomework = async () => {
+    if (!existingHwForDate) return;
+    if (!confirm(`${hwDate}에 배부된 숙제(${existingHwForDate.sentences.length}문장)를 삭제하시겠습니까?`)) {
+      return;
+    }
+    setAssigning(true);
+    setAssignFeedback(null);
+    try {
+      const res = await fetch(`/api/admin/students/${studentId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'delete_assignment',
+          assignmentId: existingHwForDate.id,
+        }),
+      });
+      if (res.ok) {
+        await onHomeworkAssigned();
+        setAssignFeedback(`${hwDate}에 배부된 숙제를 삭제했습니다. 다시 숙제를 배부할 수 있습니다.`);
+      }
+    } finally {
+      setAssigning(false);
+    }
+  };
 
   const handleAssignTodayLesson = async () => {
     if (!currentLesson) return;
@@ -681,17 +711,32 @@ export function LessonCoachPanel({
             </label>
           </div>
 
-          <button
-            type="button"
-            disabled={assigning || !currentLesson}
-            onClick={handleAssignTodayLesson}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#18c2bd] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0f9f9a] disabled:opacity-50"
-          >
-            <Send className="h-3.5 w-3.5" />
-            {assigning
-              ? '숙제 배부 중...'
-              : `오늘 배운 문장 숙제주기 (${combinedHomework.length}문장)`}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {existingHwForDate && (
+              <button
+                type="button"
+                disabled={assigning}
+                onClick={handleDeleteAssignedHomework}
+                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {hwDate} 숙제 삭제 ({existingHwForDate.sentences.length}문장)
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={assigning || !currentLesson}
+              onClick={handleAssignTodayLesson}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#18c2bd] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0f9f9a] disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {assigning
+                ? '처리 중...'
+                : existingHwForDate
+                  ? `새 숙제로 다시 배부 (${combinedHomework.length}문장)`
+                  : `오늘 배운 문장 숙제주기 (${combinedHomework.length}문장)`}
+            </button>
+          </div>
         </div>
 
         <div className="text-[11px] text-[#0b7a76]/80">

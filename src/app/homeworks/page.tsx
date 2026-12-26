@@ -10,6 +10,7 @@ import type { Assignment, SessionUser } from '@/lib/types';
 export default function HomeworksPage() {
   const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [today, setToday] = useState<string>('');
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [filter, setFilter] = useState<'todo' | 'done' | 'all'>('todo');
   const [loading, setLoading] = useState(true);
@@ -23,15 +24,20 @@ export default function HomeworksPage() {
         }
         const data = await res.json();
         setUser(data.user);
+        setToday(data.today || '');
         setAssignments(data.assignments || []);
       })
       .finally(() => setLoading(false));
   }, [router]);
 
-  const todoList = assignments.filter((a) => a.status !== 'completed');
-  const doneList = assignments.filter((a) => a.status === 'completed');
+  // Only allow doing today's homework on that day; hide missed past incomplete assignments
+  const validAssignments = assignments.filter(
+    (a) => a.status === 'completed' || (today && a.date === today),
+  );
+  const todoList = validAssignments.filter((a) => a.status !== 'completed' && a.date === today);
+  const doneList = validAssignments.filter((a) => a.status === 'completed');
   const visible =
-    filter === 'todo' ? todoList : filter === 'done' ? doneList : assignments;
+    filter === 'todo' ? todoList : filter === 'done' ? doneList : validAssignments;
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
@@ -80,7 +86,7 @@ export default function HomeworksPage() {
                 : 'border border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400'
             }`}
           >
-            전체 보기 ({assignments.length})
+            전체 보기 ({validAssignments.length})
           </button>
         </div>
 
@@ -120,11 +126,7 @@ export default function HomeworksPage() {
                     </div>
                   </div>
 
-                  <h2 className="mt-2 font-serif-editorial text-lg font-bold text-neutral-900">
-                    {hw.title}
-                  </h2>
-
-                  <p className="mt-1 text-xs text-neutral-500">
+                  <p className="mt-2.5 text-xs text-neutral-500">
                     문장 {hw.sentences.length}개 · &ldquo;{hw.sentences[0]?.english}&rdquo;
                   </p>
 
