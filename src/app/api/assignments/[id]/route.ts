@@ -114,6 +114,9 @@ export async function PATCH(
         stats.overallAccent,
         stats.overallConfidence,
       );
+      // Auto-send AI analysis report to parent immediately upon student submission
+      assignment.parentFeedbackSent = true;
+      assignment.parentFeedbackSentAt = nowIso;
     }
     if (assignment.status === 'pending') {
       assignment.status = 'in_progress';
@@ -148,6 +151,9 @@ export async function PATCH(
         stats.overallAccent,
         stats.overallConfidence,
       );
+      // Auto-send AI analysis report to parent immediately upon student submission
+      assignment.parentFeedbackSent = true;
+      assignment.parentFeedbackSentAt = nowIso;
     }
 
     let newlyIssuedCoupons = [] as ReturnType<typeof syncMonthCoupons>;
@@ -202,6 +208,11 @@ export async function PATCH(
       );
     } else {
       assignment.status = 'in_progress';
+    }
+
+    if (assignment.aiComment && !assignment.parentFeedbackSent) {
+      assignment.parentFeedbackSent = true;
+      assignment.parentFeedbackSentAt = nowIso;
     }
 
     db.assignments[idx] = assignment;

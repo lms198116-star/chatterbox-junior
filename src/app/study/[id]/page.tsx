@@ -241,6 +241,33 @@ export default function StudyPage() {
       rec.lang = 'en-US';
       rec.interimResults = true;
 
+      // On desktop PC (where mic sharing works), also capture lightweight 16kbps audio
+      // so the teacher can listen to the student's actual voice in 숙제 검사.
+      // On mobile OS, keep SpeechRecognition exclusive to avoid hardware mic conflict.
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      let autoRecorder: MediaRecorder | null = null;
+      let autoStream: MediaStream | null = null;
+      const autoChunks: Blob[] = [];
+      if (!isMobile && navigator.mediaDevices?.getUserMedia) {
+        navigator.mediaDevices
+          .getUserMedia({ audio: true })
+          .then((stream) => {
+            if (gotResult || !autoFlowRef.current) {
+              stream.getTracks().forEach((t) => t.stop());
+              return;
+            }
+            autoStream = stream;
+            const mr = new MediaRecorder(stream, { audioBitsPerSecond: 16000 });
+            mr.ondataavailable = (e) => {
+              if (e.data.size > 0) autoChunks.push(e.data);
+            };
+            autoRecorder = mr;
+            mediaRecorderRef.current = mr;
+            mr.start();
+          })
+          .catch(() => {});
+      }
+
       const finishAndAdvance = (spoken: string) => {
         setIsRecording(false);
         try {
@@ -250,14 +277,41 @@ export default function StudyPage() {
         const elapsedMs = Date.now() - recordStartRef.current;
         const fluency = Math.min(96, Math.max(82, elapsedMs > 900 ? accuracy - 2 : 85));
 
-        setRecordedMap((prev) => ({
-          ...prev,
-          [target.id]: {
-            accuracy,
-            fluency,
-            transcript: spoken,
-          },
-        }));
+        const saveRec = (audioUrl?: string, audioDataUrl?: string) => {
+          setRecordedMap((prev) => ({
+            ...prev,
+            [target.id]: {
+              audioUrl,
+              audioDataUrl,
+              accuracy,
+              fluency,
+              transcript: spoken,
+            },
+          }));
+        };
+
+        if (autoRecorder && autoRecorder.state !== 'inactive') {
+          autoRecorder.onstop = () => {
+            autoStream?.getTracks().forEach((t) => t.stop());
+            const blob = new Blob(autoChunks, { type: 'audio/webm' });
+            const audioUrl = URL.createObjectURL(blob);
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const audioDataUrl = typeof reader.result === 'string' ? reader.result : undefined;
+              saveRec(audioUrl, audioDataUrl);
+            };
+            reader.readAsDataURL(blob);
+          };
+          try {
+            autoRecorder.stop();
+          } catch {
+            autoStream?.getTracks().forEach((t) => t.stop());
+            saveRec();
+          }
+        } else {
+          autoStream?.getTracks().forEach((t) => t.stop());
+          saveRec();
+        }
 
         const nextIdx = idx + 1;
         if (nextIdx < currentAssignment.sentences.length) {
@@ -475,7 +529,7 @@ export default function StudyPage() {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
+      const mr = new MediaRecorder(stream, { audioBitsPerSecond: 16000 });
       chunksRef.current = [];
       mr.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);

@@ -131,16 +131,33 @@ export function ScheduleNotificationBanner({
       const unread = (json.notifications || []).filter((n) => !n.read);
       setNotifications(unread);
 
-      // Fire OS top-bar notification + vibration for any newly arrived alert
+      // Fire OS top-bar notification + vibration at most 2 times per day (persisted in localStorage so reloads never repeat!)
+      const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+      const storageKey = `chatter_j_shown_os_notifs_${role}_${todayKey}`;
+      let shownIds: string[] = [];
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) shownIds = JSON.parse(raw) as string[];
+      } catch {}
+
+      let storageChanged = false;
       for (const n of unread) {
-        if (!notifiedIdsRef.current.has(n.id)) {
+        if (shownIds.length >= 2) break;
+        if (!notifiedIdsRef.current.has(n.id) && !shownIds.includes(n.id)) {
           notifiedIdsRef.current.add(n.id);
+          shownIds.push(n.id);
+          storageChanged = true;
           showOsNotification(
             n.title,
             n.message,
             role === 'student' ? studyHref : '/parent',
           );
         }
+      }
+      if (storageChanged) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(shownIds));
+        } catch {}
       }
     } catch {
       // ignore polling errors

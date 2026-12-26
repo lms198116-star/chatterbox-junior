@@ -56,6 +56,12 @@ export async function evaluateStudentScheduleNotifications(
         n.type === type,
     );
 
+  const MAX_DAILY_NOTIFS = 2;
+  const countTodayForRole = (role: 'student' | 'parent') =>
+    db.scheduleNotifications!.filter(
+      (n) => n.studentId === studentId && n.date === today && n.targetRole === role,
+    ).length;
+
   const pendingPushes: {
     targetRole: 'student' | 'parent';
     title: string;
@@ -67,8 +73,12 @@ export async function evaluateStudentScheduleNotifications(
   for (const time of todayTimes) {
     const schedMin = toMinutes(time);
 
-    // 1. At scheduled time: notify student
-    if (nowMin >= schedMin && !exists('initial', time)) {
+    // 1. At scheduled time: notify student (max 2/day total for student)
+    if (
+      nowMin >= schedMin &&
+      !exists('initial', time) &&
+      countTodayForRole('student') < MAX_DAILY_NOTIFS
+    ) {
       const title = '쉐도잉 시간입니다!';
       const message = `${time}에 예정된 쉐도잉 과제를 시작해 주세요.`;
       db.scheduleNotifications.push({
@@ -93,9 +103,9 @@ export async function evaluateStudentScheduleNotifications(
       changed = true;
     }
 
-    // 2. 10 minutes past scheduled time & 1 round not completed: push to BOTH student & parent
+    // 2. 10 minutes past scheduled time & 1 round not completed: push to BOTH student & parent (max 2/day each)
     if (nowMin >= schedMin + 10 && !completedOneRound) {
-      if (!exists('reminder_10m', time)) {
+      if (!exists('reminder_10m', time) && countTodayForRole('student') < MAX_DAILY_NOTIFS) {
         const title = '쉐도잉 미완료 알림 (10분 경과)';
         const message = `${time} 예정 쉐도잉이 아직 완료되지 않았습니다. 지금 바로 1회 완료해 주세요!`;
         db.scheduleNotifications.push({
@@ -120,7 +130,7 @@ export async function evaluateStudentScheduleNotifications(
         changed = true;
       }
 
-      if (!exists('parent_incomplete', time)) {
+      if (!exists('parent_incomplete', time) && countTodayForRole('parent') < MAX_DAILY_NOTIFS) {
         const title = '자녀 쉐도잉 미완료 알림';
         const message = `${studentName} 학생이 ${time} 예정된 쉐도잉(1회)을 10분이 지나도 완료하지 않았습니다.`;
         db.scheduleNotifications.push({
