@@ -163,6 +163,19 @@ export interface StudentCurriculumProgress {
   updatedAt: string;
 }
 
+export interface PushSubscriptionRecord {
+  id: string;
+  userId: string;
+  role: 'student' | 'parent';
+  studentId: string;
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  createdAt: string;
+}
+
 export interface AppDatabase {
   users: UserAccount[];
   assignments: Assignment[];
@@ -175,6 +188,7 @@ export interface AppDatabase {
   scheduleNotifications?: ScheduleNotification[];
   classNotes?: ClassNote[];
   studentCurriculum?: Record<string, StudentCurriculumProgress>;
+  pushSubscriptions?: PushSubscriptionRecord[];
 }
 
 export interface SessionUser {
