@@ -18,6 +18,7 @@ import { MissionCalendarModal } from '@/components/MissionCalendarModal';
 import { ShadowingScheduleModal } from '@/components/ShadowingScheduleModal';
 import { ScheduleNotificationBanner } from '@/components/ScheduleNotificationBanner';
 import { ClassNotesViewer } from '@/components/ClassNotesViewer';
+import { MissionComprehensiveReport } from '@/components/MissionReportVisuals';
 import type { Assignment, FreeTalkReport, RewardCoupon, SessionUser } from '@/lib/types';
 
 interface ParentReportsResponse {
@@ -439,6 +440,9 @@ export default function ParentPage() {
                   </div>
                 );
               })()}
+
+              {/* 3단계 일일미션 종합 성적표 & 6각형 레이더 차트 */}
+              <MissionComprehensiveReport assignment={activeReport} />
 
               {/* 정밀분석코멘트 & Teacher Comment */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">

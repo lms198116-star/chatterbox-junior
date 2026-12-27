@@ -390,7 +390,64 @@ export function readDb(): AppDatabase {
  * Awaits Firestore so cold-start serverless instances always have the latest
  * users/assignments before verifying credentials or reading critical state.
  */
+let pendingFirestoreWrite: Promise<void> | null = null;
+
+function prepareForFirestore(db: AppDatabase): AppDatabase {
+  const raw = JSON.stringify(db);
+  if (raw.length <= 850_000) return db;
+
+  // Clone and trim older audioDataUrls first so Firestore's 1MB doc limit is never exceeded
+  const cloned = JSON.parse(raw) as AppDatabase;
+  const latestIdByStudent = new Map<string, string>();
+  const sorted = [...cloned.assignments].sort((a, b) => b.date.localeCompare(a.date));
+  for (const a of sorted) {
+    if (!latestIdByStudent.has(a.studentId) && a.sentenceAnalyses?.some((s) => s.audioDataUrl)) {
+      latestIdByStudent.set(a.studentId, a.id);
+    }
+  }
+
+  for (const a of cloned.assignments) {
+    if (!a.sentenceAnalyses) continue;
+    const isLatest = latestIdByStudent.get(a.studentId) === a.id;
+    if (!isLatest) {
+      for (const s of a.sentenceAnalyses) {
+        delete s.audioDataUrl;
+      }
+    }
+  }
+
+  if (JSON.stringify(cloned).length <= 850_000) return cloned;
+
+  // Still over 850KB: keep at most 3 audio samples on the latest assignment per student
+  for (const a of cloned.assignments) {
+    if (!a.sentenceAnalyses) continue;
+    let kept = 0;
+    for (const s of a.sentenceAnalyses) {
+      if (s.audioDataUrl) {
+        if (kept < 3) kept++;
+        else delete s.audioDataUrl;
+      }
+    }
+  }
+
+  if (JSON.stringify(cloned).length <= 850_000) return cloned;
+
+  // Final safety net: strip remaining audioDataUrl so core progress ALWAYS persists
+  for (const a of cloned.assignments) {
+    if (!a.sentenceAnalyses) continue;
+    for (const s of a.sentenceAnalyses) {
+      delete s.audioDataUrl;
+    }
+  }
+  return cloned;
+}
+
 export async function readDbAsync(): Promise<AppDatabase> {
+  if (pendingFirestoreWrite) {
+    try {
+      await pendingFirestoreWrite;
+    } catch {}
+  }
   const base = readDb();
   const fsDb = getFirestoreDb();
   if (!fsDb) return base;
@@ -407,7 +464,7 @@ export async function readDbAsync(): Promise<AppDatabase> {
   return base;
 }
 
-export function writeDb(db: AppDatabase): void {
+export async function writeDbAsync(db: AppDatabase): Promise<void> {
   memoryDb = db;
   try {
     if (!fs.existsSync(DATA_DIR)) {
@@ -418,8 +475,23 @@ export function writeDb(db: AppDatabase): void {
 
   const fsDb = getFirestoreDb();
   if (fsDb) {
-    fsDb.collection('chatterbox_junior').doc('state').set(db).catch(() => {});
+    const safeDb = prepareForFirestore(db);
+    const p = fsDb
+      .collection('chatterbox_junior')
+      .doc('state')
+      .set(safeDb)
+      .then(() => {})
+      .catch(() => {});
+    pendingFirestoreWrite = p;
+    await p;
+    if (pendingFirestoreWrite === p) {
+      pendingFirestoreWrite = null;
+    }
   }
+}
+
+export function writeDb(db: AppDatabase): void {
+  void writeDbAsync(db);
 }
 
 export const REWARD_TIERS: { tier: RewardTier; discountPercent: 5 | 10 | 20; label: string }[] = [

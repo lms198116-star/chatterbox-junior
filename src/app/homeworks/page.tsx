@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, CheckCircle2, Headphones, Puzzle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Headphones, Lock, Mic, Puzzle } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import type { Assignment, SessionUser } from '@/lib/types';
 
@@ -101,6 +101,12 @@ export default function HomeworksPage() {
           ) : (
             visible.map((hw) => {
               const isDone = hw.status === 'completed';
+              const shadowingDone =
+                Boolean(hw.shadowingDone) ||
+                (hw.sentenceAnalyses && hw.sentenceAnalyses.length > 0) ||
+                hw.completedRounds > 0;
+              const puzzleDone =
+                (hw.puzzleCompletedRounds ?? 0) > 0 || hw.puzzleAccuracy !== undefined;
               return (
                 <div
                   key={hw.id}
@@ -109,10 +115,6 @@ export default function HomeworksPage() {
                   <div className="space-y-2 text-xs">
                     <div className="font-semibold text-neutral-500">{hw.date}</div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-semibold text-neutral-700">
-                        <Puzzle className="h-3 w-3 shrink-0" />
-                        2단계 퍼즐 ({hw.puzzleCompletedRounds ?? 0}/{hw.targetRounds}회)
-                      </span>
                       <span
                         className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 font-semibold ${
                           isDone
@@ -121,7 +123,21 @@ export default function HomeworksPage() {
                         }`}
                       >
                         {isDone && <CheckCircle2 className="h-3 w-3 shrink-0" />}
-                        쉐도잉 ({hw.completedRounds}/{hw.targetRounds}회)
+                        1단계 쉐도잉 ({hw.completedRounds}/{hw.targetRounds}회)
+                      </span>
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-semibold text-neutral-700">
+                        <Puzzle className="h-3 w-3 shrink-0" />
+                        2단계 퍼즐{hw.puzzleAccuracy !== undefined ? ` (${hw.puzzleAccuracy}%)` : ` (${hw.puzzleCompletedRounds ?? 0}/${hw.targetRounds}회)`}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 font-semibold ${
+                          hw.quizCompleted
+                            ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border border-neutral-200 bg-neutral-50 text-neutral-700'
+                        }`}
+                      >
+                        <Mic className="h-3 w-3 shrink-0" />
+                        3단계 10문제 테스트{hw.speakingQuiz ? ` (${hw.speakingQuiz.overallScore}점)` : ''}
                       </span>
                     </div>
                   </div>
@@ -138,24 +154,59 @@ export default function HomeworksPage() {
                     </div>
                   )}
 
-                  <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <Link
                       href={`/study/${hw.id}`}
-                      className="flex w-full items-center justify-center gap-2 rounded-full bg-[#18c2bd] py-3 text-sm font-semibold text-white transition hover:bg-[#0f9f9a]"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-full bg-[#18c2bd] py-3 text-xs font-semibold text-white transition hover:bg-[#0f9f9a]"
                     >
-                      <Headphones className="h-4 w-4" />
-                      {isDone
-                        ? '복습 쉐도잉 하기'
-                        : `${hw.completedRounds + 1}회차 쉐도잉 시작하기`}
-                      <ArrowRight className="h-4 w-4" />
+                      <Headphones className="h-4 w-4 shrink-0" />
+                      {shadowingDone ? '1단계 쉐도잉 (완료)' : '1단계 쉐도잉 시작'}
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                     </Link>
-                    <Link
-                      href={`/puzzle/${hw.id}`}
-                      className="flex w-full items-center justify-center gap-2 rounded-full border border-neutral-200 bg-white py-3 text-sm font-semibold text-neutral-800 transition hover:border-neutral-900 hover:bg-neutral-50"
-                    >
-                      <Puzzle className="h-4 w-4" />
-                      단어 퍼즐 게임
-                    </Link>
+
+                    {shadowingDone ? (
+                      <Link
+                        href={`/puzzle/${hw.id}`}
+                        className={`flex w-full items-center justify-center gap-1.5 rounded-full py-3 text-xs font-semibold transition ${
+                          puzzleDone
+                            ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            : 'bg-slate-900 text-white hover:bg-slate-800'
+                        }`}
+                      >
+                        <Puzzle className="h-4 w-4 shrink-0" />
+                        {puzzleDone ? '2단계 퍼즐 (완료)' : '2단계 단어 퍼즐 시작'}
+                      </Link>
+                    ) : (
+                      <div
+                        title="1단계 쉐도잉을 완료하면 열립니다"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-100 py-3 text-xs font-semibold text-neutral-400 cursor-not-allowed select-none"
+                      >
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                        2단계 단어 퍼즐
+                      </div>
+                    )}
+
+                    {puzzleDone ? (
+                      <Link
+                        href={`/quiz/${hw.id}`}
+                        className={`flex w-full items-center justify-center gap-1.5 rounded-full py-3 text-xs font-bold transition ${
+                          hw.quizCompleted
+                            ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            : 'border border-[#18c2bd] bg-[#e6faf9] text-[#0b7a76] hover:bg-[#18c2bd] hover:text-white'
+                        }`}
+                      >
+                        <Mic className="h-4 w-4 shrink-0" />
+                        {hw.quizCompleted ? '3단계 테스트 (완료)' : '3단계 10문제 테스트'}
+                      </Link>
+                    ) : (
+                      <div
+                        title="2단계 단어 퍼즐을 완료하면 열립니다"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-100 py-3 text-xs font-semibold text-neutral-400 cursor-not-allowed select-none"
+                      >
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                        3단계 10문제 테스트
+                      </div>
+                    )}
                   </div>
                 </div>
               );

@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   Clock,
   Headphones,
+  Lock,
+  Mic,
   Puzzle,
   RotateCcw,
   X,
@@ -154,24 +156,30 @@ export default function PuzzleGamePage() {
     return buildBankForSentence(currentSentence);
   }, [currentSentence, assignment]);
 
-  const finishGame = useCallback(async () => {
-    setStage('done');
-    try {
-      localStorage.removeItem(`chatter_j_puzzle_${assignmentId}`);
-    } catch {}
-    try {
-      const res = await fetch(`/api/assignments/${assignmentId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'complete_puzzle' }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.assignment) setAssignment(data.assignment);
-        if (data.newlyIssuedCoupons) setNewlyIssuedCoupons(data.newlyIssuedCoupons);
-      }
-    } catch {}
-  }, [assignmentId]);
+  const finishGame = useCallback(
+    async (finalFirstTryCorrect?: number) => {
+      setStage('done');
+      try {
+        localStorage.removeItem(`chatter_j_puzzle_${assignmentId}`);
+      } catch {}
+      const totalItems = Math.max(1, Math.min(20, assignment?.sentences.length ?? queue.length ?? 1));
+      const correctCount = finalFirstTryCorrect ?? firstTryCorrect;
+      const puzzleAccuracy = Math.min(100, Math.round((correctCount / totalItems) * 100));
+      try {
+        const res = await fetch(`/api/assignments/${assignmentId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'complete_puzzle', puzzleAccuracy }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.assignment) setAssignment(data.assignment);
+          if (data.newlyIssuedCoupons) setNewlyIssuedCoupons(data.newlyIssuedCoupons);
+        }
+      } catch {}
+    },
+    [assignment?.sentences.length, assignmentId, firstTryCorrect, queue.length],
+  );
 
   const advanceToNext = useCallback(
     (updatedMissed: SentenceItem[]) => {
@@ -294,6 +302,37 @@ export default function PuzzleGamePage() {
         >
           과제 목록으로
         </Link>
+      </div>
+    );
+  }
+
+  const shadowingDone =
+    Boolean(assignment.shadowingDone) ||
+    (assignment.sentenceAnalyses && assignment.sentenceAnalyses.length > 0) ||
+    assignment.completedRounds > 0;
+
+  if (!shadowingDone) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
+        <div className="max-w-sm w-full rounded-3xl border border-slate-200 bg-white p-7 space-y-4 shadow-xs">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+            <Lock className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-bold text-slate-900">
+            1단계 쉐도잉을 먼저 완료해 주세요!
+          </h1>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            일일미션은 <strong>1단계 쉐도잉 → 2단계 단어 퍼즐 → 3단계 10문제 테스트</strong> 순서로
+            진행됩니다.
+          </p>
+          <Link
+            href={`/study/${assignment.id}`}
+            className="flex w-full items-center justify-center gap-1.5 rounded-full bg-[#18c2bd] py-3 text-sm font-bold text-white hover:bg-[#0f9f9a]"
+          >
+            1단계 쉐도잉 시작하기
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
       </div>
     );
   }
@@ -493,19 +532,14 @@ export default function PuzzleGamePage() {
 
             <div>
               <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                {assignment.status === 'completed'
-                  ? `오늘 과제 최종 완수! (${assignment.completedRounds}/${assignment.targetRounds}회)`
-                  : `${assignment.completedRounds}/${assignment.targetRounds}회차 완수!`}
+                2단계 단어 퍼즐 완료!
               </span>
               <h1 className="mt-3 font-serif-editorial text-2xl font-bold text-neutral-900">
-                {assignment.status === 'completed'
-                  ? '축하합니다! 오늘 미션을 모두 완료했어요'
-                  : '쉐도잉과 퍼즐 1회차를 마쳤어요!'}
+                단어 퍼즐을 모두 완료했어요!
               </h1>
               <p className="mt-1 text-sm text-neutral-500">
-                {assignment.status === 'completed'
-                  ? '오늘의 미션 달력에 완료 도장이 찍혔습니다.'
-                  : `최종 완수를 위해 [${assignment.completedRounds + 1}회차 쉐도잉]을 이어서 진행해 주세요.`}
+                이제 마지막 <strong>3단계 · 10문제 묻고 답하기 테스트</strong>를 완료하면 6각형
+                평가와 함께 학부모님께 자동 전송됩니다!
               </p>
             </div>
 
@@ -540,12 +574,19 @@ export default function PuzzleGamePage() {
 
             <div className="space-y-2.5">
               <Link
+                href={`/quiz/${assignment.id}`}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#18c2bd] py-3.5 text-sm font-bold text-white transition hover:bg-[#0f9f9a]"
+              >
+                <Mic className="h-4 w-4" />
+                3단계 · 10문제 묻고 답하기 테스트 시작하기
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
                 href={`/study/${assignment.id}`}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#18c2bd] py-3.5 text-sm font-semibold text-white transition hover:bg-[#0f9f9a]"
+                className="flex w-full items-center justify-center gap-2 rounded-full border border-neutral-200 bg-white py-3 text-sm font-semibold text-neutral-700 hover:border-neutral-400"
               >
                 <Headphones className="h-4 w-4" />
-                쉐도잉 시작하기
-                <ArrowRight className="h-4 w-4" />
+                1단계 쉐도잉 다시 하기
               </Link>
               <Link
                 href="/homeworks"

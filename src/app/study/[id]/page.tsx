@@ -16,6 +16,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { Assignment, RewardCoupon, SentenceAnalysis } from '@/lib/types';
+import { speakNatural } from '@/lib/speech';
 
 function computeWordMatchScore(target: string, spoken: string): number {
   const clean = (s: string) =>
@@ -458,12 +459,9 @@ export default function StudyPage() {
   const allRecorded = recordedCount === sentences.length;
 
   const playNative = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(sentence.english);
-    utter.lang = 'en-US';
-    utter.rate = slowMode ? 0.78 : 0.96;
-    window.speechSynthesis.speak(utter);
+    speakNatural(sentence.english, 'en-US', {
+      rate: slowMode ? 0.78 : 0.94,
+    });
   };
 
   const stopRecording = () => {

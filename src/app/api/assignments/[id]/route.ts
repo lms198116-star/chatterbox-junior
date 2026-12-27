@@ -7,9 +7,10 @@ import {
   syncMonthCoupons,
   translateEnToKo,
   writeDb,
+  writeDbAsync,
 } from '@/lib/db';
 import { generateGeminiShadowingComment } from '@/lib/ai-analysis';
-import type { SentenceAnalysis } from '@/lib/types';
+import type { SentenceAnalysis, SpeakingQuizResult } from '@/lib/types';
 
 export async function GET(
   _req: NextRequest,
@@ -64,8 +65,10 @@ export async function PATCH(
 
   const { id } = await context.params;
   const body = (await req.json()) as {
-    action?: 'start' | 'save_shadowing_round' | 'complete_round' | 'complete_puzzle';
+    action?: 'start' | 'save_shadowing_round' | 'complete_round' | 'complete_puzzle' | 'complete_quiz';
     sentenceAnalyses?: SentenceAnalysis[];
+    puzzleAccuracy?: number;
+    speakingQuiz?: SpeakingQuizResult;
   };
 
   const db = await readDbAsync();
@@ -89,7 +92,7 @@ export async function PATCH(
       assignment.status = 'in_progress';
     }
     db.assignments[idx] = assignment;
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ assignment, newlyIssuedCoupons: [] });
   }
 
@@ -97,6 +100,7 @@ export async function PATCH(
     if (!assignment.startedAt) {
       assignment.startedAt = nowIso;
     }
+    assignment.shadowingDone = true;
     if (body.sentenceAnalyses && body.sentenceAnalyses.length > 0) {
       assignment.sentenceAnalyses = body.sentenceAnalyses;
       const stats = computeUpdatedAssignmentStats(assignment, body.sentenceAnalyses);
@@ -122,7 +126,7 @@ export async function PATCH(
       assignment.status = 'in_progress';
     }
     db.assignments[idx] = assignment;
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ assignment });
   }
 
@@ -176,7 +180,7 @@ export async function PATCH(
     }
 
     db.assignments[idx] = assignment;
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ assignment, newlyIssuedCoupons });
   }
 
@@ -188,11 +192,67 @@ export async function PATCH(
       assignment.targetRounds,
       (assignment.puzzleCompletedRounds ?? 0) + 1,
     );
-    const nextRounds = Math.min(assignment.targetRounds, assignment.completedRounds + 1);
+    if (typeof body.puzzleAccuracy === 'number' && !Number.isNaN(body.puzzleAccuracy)) {
+      assignment.puzzleAccuracy = Math.max(0, Math.min(100, Math.round(body.puzzleAccuracy)));
+    }
+    if (assignment.status === 'pending') {
+      assignment.status = 'in_progress';
+    }
+
+    db.assignments[idx] = assignment;
+    await writeDbAsync(db);
+    return NextResponse.json({ assignment, newlyIssuedCoupons: [] });
+  }
+
+  if (body.action === 'complete_quiz') {
+    if (!assignment.startedAt) {
+      assignment.startedAt = nowIso;
+    }
+    if (body.speakingQuiz) {
+      assignment.speakingQuiz = body.speakingQuiz;
+      assignment.quizCompleted = true;
+    }
+
+    const nextRounds = Math.min(
+      assignment.targetRounds,
+      Math.max(assignment.completedRounds, assignment.completedRounds + 1),
+    );
     assignment.completedRounds = nextRounds;
 
-    let newlyIssuedCoupons = [] as ReturnType<typeof syncMonthCoupons>;
+    const student = db.users.find((u) => u.id === assignment.studentId);
+    const analyses = assignment.sentenceAnalyses || [];
+    const acc =
+      assignment.overallAccuracy ?? body.speakingQuiz?.hexagon.pronunciation ?? 85;
+    const flu =
+      assignment.overallFluency ?? body.speakingQuiz?.hexagon.speed ?? 85;
+    const accent =
+      assignment.overallAccent ?? body.speakingQuiz?.hexagon.accent ?? Math.round((acc + flu) / 2);
+    const conf =
+      assignment.overallConfidence ?? Math.min(98, Math.round(flu + 2));
 
+    assignment.overallAccuracy = acc;
+    assignment.overallFluency = flu;
+    assignment.overallAccent = accent;
+    assignment.overallConfidence = conf;
+
+    assignment.aiComment = await generateGeminiShadowingComment(
+      student?.name || '학생',
+      acc,
+      flu,
+      analyses,
+      accent,
+      conf,
+      {
+        puzzleAccuracy: assignment.puzzleAccuracy,
+        speakingQuiz: assignment.speakingQuiz,
+      },
+    );
+
+    // Auto-send comprehensive 3-step report to parent upon submission
+    assignment.parentFeedbackSent = true;
+    assignment.parentFeedbackSentAt = nowIso;
+
+    let newlyIssuedCoupons = [] as ReturnType<typeof syncMonthCoupons>;
     if (nextRounds >= assignment.targetRounds) {
       assignment.status = 'completed';
       assignment.completedAt = nowIso;
@@ -210,13 +270,8 @@ export async function PATCH(
       assignment.status = 'in_progress';
     }
 
-    if (assignment.aiComment && !assignment.parentFeedbackSent) {
-      assignment.parentFeedbackSent = true;
-      assignment.parentFeedbackSentAt = nowIso;
-    }
-
     db.assignments[idx] = assignment;
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ assignment, newlyIssuedCoupons });
   }
 

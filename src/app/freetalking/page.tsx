@@ -12,6 +12,7 @@ import {
   PhoneOff,
   Volume2,
 } from 'lucide-react';
+import { speakNatural } from '@/lib/speech';
 
 type Difficulty = 'easy' | 'normal' | 'hard';
 
@@ -318,18 +319,14 @@ export default function FreeTalkingPage() {
           { id: `ai-${Date.now()}`, sender: 'ai', text: data.aiMessage },
         ]);
 
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(data.aiMessage);
-          utter.lang = 'en-US';
-          utter.rate = 0.92;
-          utter.onend = () => {
+        speakNatural(data.aiMessage, 'en-US', {
+          rate: 0.92,
+          onEnd: () => {
             if (inCallRef.current) {
               startListeningOnce((spoken) => sendMessage(spoken));
             }
-          };
-          window.speechSynthesis.speak(utter);
-        }
+          },
+        });
       }
     } finally {
       setSending(false);
@@ -338,17 +335,14 @@ export default function FreeTalkingPage() {
 
   const speakAndContinue = useCallback(
     (text: string) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'en-US';
-      utter.rate = 0.92;
-      utter.onend = () => {
-        if (inCallRef.current) {
-          startListeningOnce((spoken) => sendMessage(spoken));
-        }
-      };
-      window.speechSynthesis.speak(utter);
+      speakNatural(text, 'en-US', {
+        rate: 0.92,
+        onEnd: () => {
+          if (inCallRef.current) {
+            startListeningOnce((spoken) => sendMessage(spoken));
+          }
+        },
+      });
     },
     [sendMessage, startListeningOnce],
   );

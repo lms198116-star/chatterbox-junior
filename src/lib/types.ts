@@ -41,6 +41,34 @@ export interface SentenceAnalysis {
 
 export type AssignmentStatus = 'pending' | 'in_progress' | 'completed';
 
+export interface QuizQuestionResult {
+  sentenceId: string;
+  korean: string;
+  targetEnglish: string;
+  spokenEnglish: string;
+  responseSec: number;
+  passed: boolean;
+  score: number;
+}
+
+export interface QuizHexagonScores {
+  vocabulary: number; // 단어
+  wordOrder: number; // 어순
+  accent: number; // 엑센트
+  speed: number; // 속도
+  pronunciation: number; // 발음
+  accuracy: number; // 정확도
+}
+
+export interface SpeakingQuizResult {
+  completedAt: string;
+  totalQuestions: number;
+  passedCount: number;
+  overallScore: number;
+  hexagon: QuizHexagonScores;
+  items: QuizQuestionResult[];
+}
+
 export interface Assignment {
   id: string;
   studentId: string;
@@ -48,7 +76,11 @@ export interface Assignment {
   title: string;
   targetRounds: number;
   completedRounds: number;
+  shadowingDone?: boolean;
   puzzleCompletedRounds?: number;
+  puzzleAccuracy?: number;
+  quizCompleted?: boolean;
+  speakingQuiz?: SpeakingQuizResult;
   sentences: SentenceItem[];
   status: AssignmentStatus;
   startedAt?: string; // ISO string: 과제 시작한 시간

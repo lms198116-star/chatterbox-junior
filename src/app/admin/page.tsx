@@ -28,6 +28,7 @@ import { MissionCalendarModal } from '@/components/MissionCalendarModal';
 import { MonthlyReportModal } from '@/components/MonthlyReportModal';
 import { ClassNoteModal } from '@/components/ClassNoteModal';
 import { LessonCoachPanel } from '@/components/LessonCoachPanel';
+import { MissionComprehensiveReport } from '@/components/MissionReportVisuals';
 import type {
   Assignment,
   FreeTalkReport,
@@ -930,6 +931,8 @@ export default function AdminPage() {
                                 </div>
                               );
                             })()}
+
+                            <MissionComprehensiveReport assignment={hw} compact />
 
                             {hw.aiComment && (
                               <div className="rounded-xl border border-[#18c2bd]/30 bg-[#e6faf9]/50 p-3.5 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
