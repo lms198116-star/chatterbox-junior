@@ -144,20 +144,31 @@ export interface ClassNote {
   updatedAt: string;
 }
 
+export type CurriculumSeries = 'leeyoungji' | 'chatter';
+
 export interface CurriculumLesson {
   id: string;
+  series?: CurriculumSeries;
   order: number;
   book: 1 | 2 | 3;
   chapterNum: number;
   chapterTitle: string;
   unitNum: number;
   pattern: string;
-  units?: { unitNum: number; pattern: string; sentences: string[] }[];
+  units?: {
+    unitNum: number;
+    pattern: string;
+    tip?: string;
+    sentences: string[];
+    koreanSentences?: string[];
+  }[];
   sentences: string[];
+  koreanSentences?: string[];
 }
 
 export interface StudentCurriculumProgress {
   studentId: string;
+  series?: CurriculumSeries;
   currentLessonId: string;
   completedLessonIds: string[];
   updatedAt: string;

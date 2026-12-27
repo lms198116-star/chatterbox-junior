@@ -38,6 +38,7 @@ export default function FreeTalkingPage() {
 
   const [inCall, setInCall] = useState(false);
   const [listening, setListening] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
@@ -47,7 +48,9 @@ export default function FreeTalkingPage() {
   const difficultyRef = useRef<Difficulty>('easy');
   const turnIndexRef = useRef(0);
   const messagesRef = useRef<ChatMessage[]>([]);
-  const speechRecRef = useRef<{ stop: () => void } | null>(null);
+  const speechRecRef = useRef<{ stop: () => void; abort?: () => void } | null>(null);
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const manualStopHandlerRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -66,65 +69,222 @@ export default function FreeTalkingPage() {
   }, [turnIndex]);
 
   const stopAllAudio = () => {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    manualStopHandlerRef.current = null;
     setListening(false);
+    setLiveTranscript('');
     try {
+      speechRecRef.current?.abort?.();
       speechRecRef.current?.stop();
     } catch {}
+    speechRecRef.current = null;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
   };
 
   const startListeningOnce = useCallback((onRecognized: (text: string) => void) => {
+    interface SpeechRecResultItem {
+      transcript: string;
+    }
+    interface SpeechRecResult extends ArrayLike<SpeechRecResultItem> {
+      isFinal?: boolean;
+    }
+    interface SpeechRecInstance {
+      lang: string;
+      continuous: boolean;
+      interimResults: boolean;
+      onresult: (e: { resultIndex?: number; results: ArrayLike<SpeechRecResult> }) => void;
+      onend: () => void;
+      onerror: (e: { error?: string }) => void;
+      start: () => void;
+      stop: () => void;
+      abort?: () => void;
+    }
+
     const w = window as unknown as {
-      SpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onend: () => void;
-        onerror: () => void;
-        start: () => void;
-        stop: () => void;
-      };
-      webkitSpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onend: () => void;
-        onerror: () => void;
-        start: () => void;
-        stop: () => void;
-      };
+      SpeechRecognition?: new () => SpeechRecInstance;
+      webkitSpeechRecognition?: new () => SpeechRecInstance;
     };
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) return;
 
-    try {
-      const rec = new SpeechRec();
-      rec.lang = 'en-US';
-      rec.interimResults = false;
-      let gotResult = false;
-      rec.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript || '';
-        if (transcript) {
-          gotResult = true;
-          setListening(false);
-          onRecognized(transcript);
-        }
-      };
-      rec.onerror = () => setListening(false);
-      rec.onend = () => {
-        setListening(false);
-        if (!gotResult && inCallRef.current) {
-          // If user paused, keep call alive; user can tap mic or type
-        }
-      };
-      rec.start();
-      speechRecRef.current = rec;
-      setListening(true);
-    } catch {
-      setListening(false);
+    // Stop any previous session cleanly
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
     }
+    try {
+      speechRecRef.current?.abort?.();
+      speechRecRef.current?.stop();
+    } catch {}
+
+    const SILENCE_MS = 2500; // 2.5초 이상 침묵 시 마이크 종료 및 전송
+    let accumulatedFinal = '';
+    let latestInterim = '';
+    let finalized = false;
+    let lastSpeechAt = 0;
+
+    const getCombinedText = () =>
+      [accumulatedFinal.trim(), latestInterim.trim()].filter(Boolean).join(' ').trim();
+
+    const finishAndSubmit = () => {
+      if (finalized) return;
+      finalized = true;
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = null;
+      }
+      manualStopHandlerRef.current = null;
+      setListening(false);
+      const text = getCombinedText();
+      setLiveTranscript('');
+      try {
+        speechRecRef.current?.stop();
+      } catch {}
+      speechRecRef.current = null;
+      if (text) {
+        onRecognized(text);
+      }
+    };
+
+    const scheduleSilenceFinish = () => {
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+      }
+      silenceTimerRef.current = setTimeout(() => {
+        finishAndSubmit();
+      }, SILENCE_MS);
+    };
+
+    const launchRecognizer = () => {
+      try {
+        const rec = new SpeechRec();
+        rec.lang = 'en-US';
+        rec.continuous = true;
+        rec.interimResults = true;
+
+        rec.onresult = (event) => {
+          if (finalized) return;
+          let sessionFinal = '';
+          let sessionInterim = '';
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            const piece = (res?.[0]?.transcript || '').trim();
+            if (!piece) continue;
+            if (res.isFinal) {
+              sessionFinal = sessionFinal ? `${sessionFinal} ${piece}` : piece;
+            } else {
+              sessionInterim = sessionInterim ? `${sessionInterim} ${piece}` : piece;
+            }
+          }
+          if (sessionFinal) {
+            // Merge without duplicating previous accumulatedFinal when recognizer restarted
+            const base = accumulatedFinal.trim();
+            if (!base) {
+              accumulatedFinal = sessionFinal;
+            } else if (!sessionFinal.toLowerCase().startsWith(base.toLowerCase())) {
+              // Keep accumulated prefix from prior mobile restarts separate via session tracking
+              accumulatedFinal = sessionFinal;
+            } else {
+              accumulatedFinal = sessionFinal;
+            }
+          }
+          latestInterim = sessionInterim;
+          const combined = getCombinedText();
+          if (combined) {
+            lastSpeechAt = Date.now();
+            setLiveTranscript(combined);
+            scheduleSilenceFinish();
+          }
+        };
+
+        rec.onerror = (event) => {
+          if (finalized) return;
+          if (event?.error === 'no-speech') {
+            // Keep waiting if user hasn't started speaking yet
+            return;
+          }
+          if (event?.error === 'aborted') return;
+          finishAndSubmit();
+        };
+
+        rec.onend = () => {
+          if (finalized) return;
+          // If browser stopped early (e.g. mobile Chrome after short pause) before 2.5s silence elapsed
+          if (lastSpeechAt > 0) {
+            const elapsed = Date.now() - lastSpeechAt;
+            if (elapsed >= SILENCE_MS - 200) {
+              finishAndSubmit();
+              return;
+            }
+            // Carry over recognized text and restart seamlessly for remaining silence window
+            const carried = getCombinedText();
+            if (carried) {
+              accumulatedFinal = carried;
+              latestInterim = '';
+            }
+            const prefix = accumulatedFinal;
+            try {
+              const nextRec = new SpeechRec();
+              nextRec.lang = 'en-US';
+              nextRec.continuous = true;
+              nextRec.interimResults = true;
+              nextRec.onresult = (ev) => {
+                if (finalized) return;
+                let sFinal = '';
+                let sInterim = '';
+                for (let i = 0; i < ev.results.length; i++) {
+                  const r = ev.results[i];
+                  const p = (r?.[0]?.transcript || '').trim();
+                  if (!p) continue;
+                  if (r.isFinal) sFinal = sFinal ? `${sFinal} ${p}` : p;
+                  else sInterim = sInterim ? `${sInterim} ${p}` : p;
+                }
+                accumulatedFinal = [prefix, sFinal].filter(Boolean).join(' ').trim();
+                latestInterim = sInterim;
+                const comb = getCombinedText();
+                if (comb) {
+                  lastSpeechAt = Date.now();
+                  setLiveTranscript(comb);
+                  scheduleSilenceFinish();
+                }
+              };
+              nextRec.onerror = rec.onerror;
+              nextRec.onend = () => {
+                if (!finalized && Date.now() - lastSpeechAt >= SILENCE_MS - 200) {
+                  finishAndSubmit();
+                }
+              };
+              nextRec.start();
+              speechRecRef.current = nextRec;
+              return;
+            } catch {
+              // Fall through to let silence timer finish
+              return;
+            }
+          }
+          // Nothing spoken at all and browser ended
+          finalized = true;
+          manualStopHandlerRef.current = null;
+          setListening(false);
+          setLiveTranscript('');
+        };
+
+        rec.start();
+        speechRecRef.current = rec;
+        manualStopHandlerRef.current = finishAndSubmit;
+        setListening(true);
+        setLiveTranscript('');
+      } catch {
+        setListening(false);
+      }
+    };
+
+    launchRecognizer();
   }, []);
 
   const sendMessage = useCallback(async (text: string) => {
@@ -436,10 +596,21 @@ export default function FreeTalkingPage() {
 
           {/* Voice-Only Mic Control */}
           <div className="flex flex-col items-center justify-center gap-2 border-t border-slate-100 pt-4">
+            {listening && liveTranscript && (
+              <div className="rounded-xl bg-[#e6faf9] border border-[#18c2bd]/40 px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] max-w-full text-center">
+                &ldquo;{liveTranscript}&rdquo;
+              </div>
+            )}
             <button
               type="button"
               disabled={sending || loading}
-              onClick={() => startListeningOnce((spoken) => sendMessage(spoken))}
+              onClick={() => {
+                if (listening && manualStopHandlerRef.current) {
+                  manualStopHandlerRef.current();
+                } else {
+                  startListeningOnce((spoken) => sendMessage(spoken));
+                }
+              }}
               className={`inline-flex items-center gap-2 rounded-full px-6 py-3 text-xs font-bold transition disabled:opacity-40 ${
                 listening
                   ? 'bg-red-500 text-white animate-pulse'
@@ -447,7 +618,9 @@ export default function FreeTalkingPage() {
               }`}
             >
               <Mic className="h-4 w-4" />
-              {listening ? '듣고 있어요! 영어로 말해보세요...' : '마이크 누르고 영어로 말하기'}
+              {listening
+                ? '듣고 있어요! 말이 끝나고 2.5초 후 자동 전송 (바로 보내려면 클릭)'
+                : '마이크 누르고 영어로 말하기'}
             </button>
           </div>
         </section>

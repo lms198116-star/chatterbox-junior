@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
 
   const catalog = CURRICULUM_LESSONS.map((l) => ({
     id: l.id,
+    series: l.series || 'leeyoungji',
     order: l.order,
     book: l.book,
     chapterNum: l.chapterNum,
@@ -37,7 +38,10 @@ export async function GET(req: NextRequest) {
   }));
 
   return NextResponse.json({
-    progress: saved,
+    progress: {
+      ...saved,
+      series: current.series || saved.series || 'leeyoungji',
+    },
     currentLesson: current,
     prevLesson: prev,
     nextLesson: next,
@@ -84,6 +88,7 @@ export async function PUT(req: NextRequest) {
 
   const updated: StudentCurriculumProgress = {
     studentId: body.studentId,
+    series: current.series || 'leeyoungji',
     currentLessonId: current.id,
     completedLessonIds: Array.from(completed),
     updatedAt: new Date().toISOString(),

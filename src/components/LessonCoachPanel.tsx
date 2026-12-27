@@ -18,11 +18,17 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
-import type { Assignment, CurriculumLesson, StudentCurriculumProgress } from '@/lib/types';
+import type {
+  Assignment,
+  CurriculumLesson,
+  CurriculumSeries,
+  StudentCurriculumProgress,
+} from '@/lib/types';
 import type { LessonScriptResponse } from '@/app/api/admin/lesson-script/route';
 
 interface CatalogItem {
   id: string;
+  series: CurriculumSeries;
   order: number;
   book: 1 | 2 | 3;
   chapterNum: number;
@@ -54,6 +60,7 @@ export function LessonCoachPanel({
   const [currentLesson, setCurrentLesson] = useState<CurriculumLesson | null>(null);
   const [prevLesson, setPrevLesson] = useState<CurriculumLesson | null>(null);
   const [nextLesson, setNextLesson] = useState<CurriculumLesson | null>(null);
+  const [selectedSeries, setSelectedSeries] = useState<CurriculumSeries>('leeyoungji');
   const [selectedBook, setSelectedBook] = useState<1 | 2 | 3>(1);
 
   const [script, setScript] = useState<LessonScriptResponse | null>(null);
@@ -115,6 +122,7 @@ export function LessonCoachPanel({
         setPrevLesson(json.prevLesson || null);
         setNextLesson(json.nextLesson || null);
         if (json.currentLesson) {
+          setSelectedSeries(json.currentLesson.series || 'leeyoungji');
           setSelectedBook(json.currentLesson.book);
           fetchScript(json.currentLesson.id);
         }
@@ -146,6 +154,7 @@ export function LessonCoachPanel({
       setPrevLesson(json.prevLesson);
       setNextLesson(json.nextLesson);
       if (json.currentLesson) {
+        setSelectedSeries(json.currentLesson.series || 'leeyoungji');
         setSelectedBook(json.currentLesson.book);
         setActiveTab('review');
         fetchScript(json.currentLesson.id);
@@ -153,10 +162,20 @@ export function LessonCoachPanel({
     }
   };
 
+  const handleSeriesSelect = (series: CurriculumSeries) => {
+    setSelectedSeries(series);
+    const firstInSeries = catalog.find((c) => c.series === series && c.book === 1) ||
+      catalog.find((c) => c.series === series);
+    if (firstInSeries && (currentLesson?.series || 'leeyoungji') !== series) {
+      setSelectedBook(firstInSeries.book);
+      moveToLesson(firstInSeries.id);
+    }
+  };
+
   const handleBookSelect = (book: 1 | 2 | 3) => {
     setSelectedBook(book);
-    const firstInBook = catalog.find((c) => c.book === book);
-    if (firstInBook && currentLesson?.book !== book) {
+    const firstInBook = catalog.find((c) => c.series === selectedSeries && c.book === book);
+    if (firstInBook && (currentLesson?.book !== book || (currentLesson?.series || 'leeyoungji') !== selectedSeries)) {
       moveToLesson(firstInBook.id);
     }
   };
@@ -323,7 +342,9 @@ export function LessonCoachPanel({
   const reviewTotal = script?.review5Min?.length || 0;
   const reviewXCount = Object.values(wrongMarks).filter(Boolean).length;
 
-  const bookUnits = catalog.filter((c) => c.book === selectedBook);
+  const bookUnits = catalog.filter(
+    (c) => c.series === selectedSeries && c.book === selectedBook,
+  );
   const isCompleted = currentLesson
     ? progress?.completedLessonIds?.includes(currentLesson.id)
     : false;
@@ -364,22 +385,61 @@ export function LessonCoachPanel({
 
       {/* Curriculum Progress Selector */}
       <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Series Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
           <div className="flex items-center gap-1.5">
-            {([1, 2, 3] as const).map((b) => (
+            <span className="text-[11px] font-bold text-slate-500 mr-1">교재 선택</span>
+            {([
+              { id: 'leeyoungji' as const, label: '이영지 교재' },
+              { id: 'chatter' as const, label: '채터시리즈' },
+            ]).map((s) => (
               <button
-                key={b}
+                key={s.id}
                 type="button"
-                onClick={() => handleBookSelect(b)}
-                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                  selectedBook === b
-                    ? 'bg-[#18c2bd] text-white'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:border-[#18c2bd]'
+                onClick={() => handleSeriesSelect(s.id)}
+                className={`rounded-full px-3.5 py-1 text-xs font-bold transition ${
+                  selectedSeries === s.id
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400'
                 }`}
               >
-                {b}권
+                {s.label}
               </button>
             ))}
+          </div>
+          <span className="text-[11px] font-semibold text-slate-400">
+            {selectedSeries === 'chatter'
+              ? '초등·중등·고등 핵심패턴 각 128개 (16일 완성)'
+              : '이영지 1·2·3권 패턴 회화'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {([1, 2, 3] as const).map((b) => {
+              const label =
+                selectedSeries === 'chatter'
+                  ? b === 1
+                    ? '1권 초등·기초'
+                    : b === 2
+                      ? '2권 중등·중급'
+                      : '3권 고등·고급'
+                  : `${b}권`;
+              return (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => handleBookSelect(b)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                    selectedBook === b
+                      ? 'bg-[#18c2bd] text-white'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:border-[#18c2bd]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-1.5">

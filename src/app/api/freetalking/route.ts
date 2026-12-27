@@ -179,14 +179,47 @@ function sentenceToNaturalTurn(rawSentence: string, turnIndex: number): Conversa
     };
   }
 
-  // 5. "I am ..." / "I'm ..."
-  const iAmMatch = noEndPunct.match(/^(?:I am|I'm)\s+(.+)$/i);
+  // 5. "It is (not) ..." / "It's (not) ..."
+  const itBeMatch = noEndPunct.match(/^(?:It is|It's|It isn't)\s+(not\s+)?(.+)$/i);
+  if (itBeMatch) {
+    const isNeg = Boolean(itBeMatch[1]) || /^it isn't/i.test(noEndPunct);
+    const rest = itBeMatch[2];
+    const question = `Is it ${rest} outside right now?`;
+    const sampleAnswer = isNeg
+      ? `No, ${noEndPunct.charAt(0).toLowerCase()}${noEndPunct.slice(1)}.`
+      : `Yes, ${noEndPunct.charAt(0).toLowerCase()}${noEndPunct.slice(1)}.`;
+    return {
+      question: turnIndex === 0 ? `Hey! ${question}` : question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
+  }
+
+  // 5b. "I am ..." / "I'm ..." / "I'm not ..."
+  const iAmMatch = noEndPunct.match(/^(?:I am|I'm)\s+(not\s+)?(.+)$/i);
   if (iAmMatch) {
-    const rest = iAmMatch[1];
-    const question = lower.includes('happy') || lower.includes('tired') || lower.includes('excited') || lower.includes('good')
-      ? 'How are you feeling today?'
-      : `Are you ${rest}?`;
-    const sampleAnswer = `${noEndPunct}.`;
+    const isNeg = Boolean(iAmMatch[1]);
+    const rest = iAmMatch[2];
+    const question = !isNeg && (lower.includes('happy') || lower.includes('tired') || lower.includes('excited') || lower.includes('good'))
+      ? 'How are you feeling right now?'
+      : `Are you ${rest} right now?`;
+    const sampleAnswer = isNeg ? `No, ${noEndPunct}.` : `${noEndPunct}.`;
+    return {
+      question: turnIndex === 0 ? `Hey! ${question}` : question,
+      sampleAnswer,
+      wordHints: extractWordHints(sampleAnswer),
+    };
+  }
+
+  // 5c. "He's ..." / "She's ..." / "We're ..."
+  const heSheBeMatch = noEndPunct.match(/^(He|She)(?:'s| is)\s+(not\s+)?(.+)$/i);
+  if (heSheBeMatch) {
+    const isHe = heSheBeMatch[1].toLowerCase() === 'he';
+    const isNeg = Boolean(heSheBeMatch[2]);
+    const rest = heSheBeMatch[3];
+    const person = isHe ? 'your dad or best friend' : 'your mom or best friend';
+    const question = `Is ${person} ${rest}?`;
+    const sampleAnswer = `${isNeg ? 'No' : 'Yes'}, ${noEndPunct.charAt(0).toLowerCase()}${noEndPunct.slice(1)}.`;
     return {
       question: turnIndex === 0 ? `Hey! ${question}` : question,
       sampleAnswer,
@@ -368,12 +401,16 @@ ${levelInstruction}
 Core Rules:
 - NEVER call the student by name.
 - NEVER explain grammar, NEVER say "Let's practice", "Let's remix your homework", "Good try", or "Can you say...".
-- ALWAYS lead proactively with a CLEAR, specific question that the student can answer unambiguously (avoid vague questions like "Tell me anything" or "What else?").
-- Create natural, varied everyday situations by keeping the homework's sentence pattern and swapping only the words (person, place, object, time, activity).
-- Keep your response concise (1 short natural reaction + 1 clear question).
+- Your "question" MUST end with a real question mark (?) directed at the student. NEVER output a plain statement without asking a question.
+- NEVER ask about fictional textbook character names (Liam, Maria, Tom, Jane) or vague pronouns without context ("Do I know you?", "Does she know me?"). Always use real, engaging topics Korean students love and relate to: Marvel movies, Disney/anime, K-POP, games (Minecraft, Roblox), YouTube, school classes (today's class, English/math class), favorite foods, best friends, mom/dad, pets, weekends, weather.
+- ALWAYS lead proactively with a CLEAR, natural, fun student-centered question that directly lets the student answer using the learned verb/pattern:
+  - e.g., if homework has "understand": "Do you understand today's class?" -> "Yes, I understand today's class."
+  - e.g., if homework has "know": "Do you know the Marvel movie series?" -> "Yes, I know the Marvel movie series."
+  - e.g., if homework has "It is not cold": "Is it cold outside right now?" -> "No, it is not cold."
+- Keep your response concise (1 short natural reaction + 1 clear question) and 100% natural native English.
 - Do NOT repeat a question already asked in the conversation history.
 - Return ONLY valid JSON with keys:
-  - "question": your natural reaction (if replying) + 1 clear conversational question in English
+  - "question": your natural reaction (if replying) + 1 clear conversational question in English (MUST end with ?)
   - "sampleAnswer": 1 natural, complete English sentence the student can reply with (following the homework pattern)
   - "wordHints": array of 2 to 4 key English words from sampleAnswer`;
 
@@ -407,7 +444,12 @@ Core Rules:
     };
     const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) return null;
-    const parsed = JSON.parse(rawText) as Partial<ConversationTurn>;
+    const cleaned = rawText
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const parsed = JSON.parse(cleaned) as Partial<ConversationTurn>;
     if (typeof parsed.question === 'string' && typeof parsed.sampleAnswer === 'string') {
       const wordHints = Array.isArray(parsed.wordHints)
         ? parsed.wordHints.filter((w): w is string => typeof w === 'string').slice(0, 4)
