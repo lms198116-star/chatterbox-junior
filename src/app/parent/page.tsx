@@ -7,6 +7,8 @@ import {
   Calendar,
   CalendarCheck,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   MessageSquareText,
   Settings,
@@ -67,6 +69,8 @@ export default function ParentPage() {
   const [shadowDatePickerOpen, setShadowDatePickerOpen] = useState(false);
   const [ftFilterDate, setFtFilterDate] = useState<string | null>(null);
   const [ftDatePickerOpen, setFtDatePickerOpen] = useState(false);
+  const [showShadowingReport, setShowShadowingReport] = useState(false);
+  const [showFreeTalkReport, setShowFreeTalkReport] = useState(false);
 
   useEffect(() => {
     fetch('/api/parent/reports')
@@ -210,78 +214,110 @@ export default function ParentPage() {
 
         {/* Sent Analysis Reports */}
         <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-serif-editorial text-lg font-bold text-neutral-900">
-              발송된 쉐도잉 분석지
-            </h2>
-            {sentReports.length > 0 && (
-              <div className="relative">
+          <div className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <h2 className="font-serif-editorial text-base sm:text-lg font-bold text-neutral-900">
+                발송된 과제 분석 리포트
+              </h2>
+              <p className="text-xs text-neutral-500">
+                {sentReports.length > 0
+                  ? `최근 리포트: ${activeReport?.date || sentReports[0].date} (총 ${sentReports.length}건)`
+                  : '아직 발송된 과제 분석지가 없습니다.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {showShadowingReport && sentReports.length > 0 && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShadowDatePickerOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
+                  >
+                    <Calendar className="h-3.5 w-3.5 shrink-0" />
+                    {activeReport?.date || today} · 날짜별로 보기
+                  </button>
+
+                  {shadowDatePickerOpen && (
+                    <div className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2 sm:absolute sm:left-auto sm:right-0 sm:top-10 sm:z-20 sm:w-72 sm:translate-x-0 sm:translate-y-0">
+                      <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                        <span>날짜 선택</span>
+                        <button
+                          type="button"
+                          onClick={() => setShadowDatePickerOpen(false)}
+                          className="text-slate-400 hover:text-slate-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <input
+                        type="date"
+                        value={activeReport?.date || today}
+                        onChange={(e) => {
+                          const found = sentReports.find((r) => r.date === e.target.value);
+                          if (found) setSelectedReportId(found.id);
+                          setShadowDatePickerOpen(false);
+                        }}
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#18c2bd]"
+                      />
+                      <div className="pt-1">
+                        <div className="text-[10px] font-semibold text-slate-400 mb-1.5">
+                          발송된 분석지 날짜
+                        </div>
+                        <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                          {sentReports.map((r) => (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedReportId(r.id);
+                                setShadowDatePickerOpen(false);
+                              }}
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                                activeReport?.id === r.id
+                                  ? 'bg-[#18c2bd] text-white'
+                                  : 'bg-slate-100 text-slate-700 hover:bg-[#e6faf9]'
+                              }`}
+                            >
+                              {r.date}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {sentReports.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setShadowDatePickerOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
+                  onClick={() => {
+                    setShowShadowingReport((v) => !v);
+                    setShadowDatePickerOpen(false);
+                  }}
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                    showShadowingReport
+                      ? 'border border-neutral-200 bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                      : 'bg-[#18c2bd] text-white hover:bg-[#0f9f9a]'
+                  }`}
                 >
-                  <Calendar className="h-3.5 w-3.5 shrink-0" />
-                  {activeReport?.date || today} · 날짜별로 보기
+                  {showShadowingReport ? (
+                    <>
+                      접기
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      보기
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </>
+                  )}
                 </button>
-
-                {shadowDatePickerOpen && (
-                  <div className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2 sm:absolute sm:left-auto sm:right-0 sm:top-10 sm:z-20 sm:w-72 sm:translate-x-0 sm:translate-y-0">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                      <span>날짜 선택</span>
-                      <button
-                        type="button"
-                        onClick={() => setShadowDatePickerOpen(false)}
-                        className="text-slate-400 hover:text-slate-700"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <input
-                      type="date"
-                      value={activeReport?.date || today}
-                      onChange={(e) => {
-                        const found = sentReports.find((r) => r.date === e.target.value);
-                        if (found) setSelectedReportId(found.id);
-                        setShadowDatePickerOpen(false);
-                      }}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#18c2bd]"
-                    />
-                    <div className="pt-1">
-                      <div className="text-[10px] font-semibold text-slate-400 mb-1.5">
-                        발송된 분석지 날짜
-                      </div>
-                      <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
-                        {sentReports.map((r) => (
-                          <button
-                            key={r.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedReportId(r.id);
-                              setShadowDatePickerOpen(false);
-                            }}
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                              activeReport?.id === r.id
-                                ? 'bg-[#18c2bd] text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-[#e6faf9]'
-                            }`}
-                          >
-                            {r.date}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
-          {!activeReport ? (
-            <div className="rounded-3xl border border-dashed border-neutral-200 py-14 text-center text-sm text-neutral-400">
-              아직 발송된 쉐도잉 분석지가 없습니다.
-            </div>
-          ) : (
+          {showShadowingReport && activeReport && (
             <div className="rounded-3xl border border-neutral-200 bg-white p-6 sm:p-7 space-y-6">
               {/* Report Header */}
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-neutral-100 pb-5">
@@ -477,71 +513,105 @@ export default function ParentPage() {
           const visibleFt = data.freeTalkReports.filter((ft) => ft.date === activeFtDate);
           return (
             <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-serif-editorial text-lg font-bold text-neutral-900">
-                  원어민 프리토킹 분석 리포트
-                </h2>
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setFtDatePickerOpen((v) => !v)}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
-                  >
-                    <Calendar className="h-3.5 w-3.5 shrink-0" />
-                    {activeFtDate} · 날짜별로 보기
-                  </button>
+              <div className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h2 className="font-serif-editorial text-base sm:text-lg font-bold text-neutral-900">
+                    원어민 프리토킹 분석 리포트
+                  </h2>
+                  <p className="text-xs text-neutral-500">
+                    최근 리포트: {data.freeTalkReports[0].date} · 종합 {data.freeTalkReports[0].overallScore}점 (총 {data.freeTalkReports.length}건)
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {showFreeTalkReport && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setFtDatePickerOpen((v) => !v)}
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#18c2bd]/50 bg-[#e6faf9] px-3.5 py-1.5 text-xs font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
+                      >
+                        <Calendar className="h-3.5 w-3.5 shrink-0" />
+                        {activeFtDate} · 날짜별로 보기
+                      </button>
 
-                  {ftDatePickerOpen && (
-                    <div className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2 sm:absolute sm:left-auto sm:right-0 sm:top-10 sm:z-20 sm:w-72 sm:translate-x-0 sm:translate-y-0">
-                      <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                        <span>날짜 선택</span>
-                        <button
-                          type="button"
-                          onClick={() => setFtDatePickerOpen(false)}
-                          className="text-slate-400 hover:text-slate-700"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <input
-                        type="date"
-                        value={activeFtDate}
-                        onChange={(e) => {
-                          setFtFilterDate(e.target.value || activeFtDate);
-                          setFtDatePickerOpen(false);
-                        }}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#18c2bd]"
-                      />
-                      <div className="pt-1">
-                        <div className="text-[10px] font-semibold text-slate-400 mb-1.5">
-                          발송된 프리토킹 날짜
-                        </div>
-                        <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
-                          {Array.from(new Set(data.freeTalkReports.map((r) => r.date))).map((d) => (
+                      {ftDatePickerOpen && (
+                        <div className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl space-y-2 sm:absolute sm:left-auto sm:right-0 sm:top-10 sm:z-20 sm:w-72 sm:translate-x-0 sm:translate-y-0">
+                          <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                            <span>날짜 선택</span>
                             <button
-                              key={d}
                               type="button"
-                              onClick={() => {
-                                setFtFilterDate(d);
-                                setFtDatePickerOpen(false);
-                              }}
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                                activeFtDate === d
-                                  ? 'bg-[#18c2bd] text-white'
-                                  : 'bg-slate-100 text-slate-700 hover:bg-[#e6faf9]'
-                              }`}
+                              onClick={() => setFtDatePickerOpen(false)}
+                              className="text-slate-400 hover:text-slate-700"
                             >
-                              {d}
+                              <X className="h-3.5 w-3.5" />
                             </button>
-                          ))}
+                          </div>
+                          <input
+                            type="date"
+                            value={activeFtDate}
+                            onChange={(e) => {
+                              setFtFilterDate(e.target.value || activeFtDate);
+                              setFtDatePickerOpen(false);
+                            }}
+                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#18c2bd]"
+                          />
+                          <div className="pt-1">
+                            <div className="text-[10px] font-semibold text-slate-400 mb-1.5">
+                              발송된 프리토킹 날짜
+                            </div>
+                            <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                              {Array.from(new Set(data.freeTalkReports.map((r) => r.date))).map((d) => (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  onClick={() => {
+                                    setFtFilterDate(d);
+                                    setFtDatePickerOpen(false);
+                                  }}
+                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                                    activeFtDate === d
+                                      ? 'bg-[#18c2bd] text-white'
+                                      : 'bg-slate-100 text-slate-700 hover:bg-[#e6faf9]'
+                                  }`}
+                                >
+                                  {d}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowFreeTalkReport((v) => !v);
+                      setFtDatePickerOpen(false);
+                    }}
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                      showFreeTalkReport
+                        ? 'border border-neutral-200 bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                        : 'bg-[#18c2bd] text-white hover:bg-[#0f9f9a]'
+                    }`}
+                  >
+                    {showFreeTalkReport ? (
+                      <>
+                        접기
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        보기
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
 
-              {visibleFt.length === 0 ? (
+              {showFreeTalkReport && (visibleFt.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-neutral-200 py-10 text-center text-sm text-neutral-400">
                   {activeFtDate}에 발송된 프리토킹 분석 리포트가 없습니다.
                 </div>
@@ -605,7 +675,7 @@ export default function ParentPage() {
                     </div>
                   );
                 })
-              )}
+              ))}
             </section>
           );
         })()}
