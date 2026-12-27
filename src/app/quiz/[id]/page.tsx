@@ -547,16 +547,18 @@ export default function SpeakingQuizPage() {
                       startListeningAnswer();
                     }
                   }}
-                  className={`inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-bold transition ${
+                  className={`inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-xs sm:text-sm font-bold text-center transition ${
                     listening
                       ? 'bg-red-500 text-white animate-pulse'
                       : 'bg-[#18c2bd] text-white hover:bg-[#0f9f9a]'
                   }`}
                 >
-                  <Mic className="h-4 w-4" />
-                  {listening
-                    ? '듣고 있어요! 말 끝나고 2.5초 후 자동 제출 (바로 제출하려면 클릭)'
-                    : '마이크 누르고 영어로 대답하기'}
+                  <Mic className="h-4 w-4 shrink-0" />
+                  <span>
+                    {listening
+                      ? '듣고 있어요! 말 끝나면 자동 제출 (누르면 바로 제출)'
+                      : '마이크 누르고 영어로 대답하기'}
+                  </span>
                 </button>
 
                 <button

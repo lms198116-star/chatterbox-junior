@@ -29,6 +29,8 @@ body {
   min-height: 100vh;
   color: #0f172a !important;
   font-family: var(--font-sans);
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .font-serif-editorial {

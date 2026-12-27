@@ -188,20 +188,20 @@ export function MissionComprehensiveReport({
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500">
-                <th className="px-4 py-2.5">학습 단계</th>
-                <th className="px-3 py-2.5">수행 상태</th>
-                <th className="px-4 py-2.5 text-right">핵심 결과</th>
+                <th className="px-3.5 py-2.5 whitespace-nowrap">학습 단계</th>
+                <th className="px-2.5 py-2.5 whitespace-nowrap text-center">상태</th>
+                <th className="px-3.5 py-2.5 whitespace-nowrap text-right">핵심 결과</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               <tr>
-                <td className="px-4 py-2.5 font-semibold text-slate-800">
+                <td className="px-3.5 py-2.5 font-semibold text-slate-800 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
-                    <Headphones className="h-3.5 w-3.5 text-[#0f9f9a]" />
-                    1단계 · 쉐도잉 녹음
+                    <Headphones className="h-3.5 w-3.5 text-[#0f9f9a] shrink-0" />
+                    1단계 · 쉐도잉
                   </span>
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-2.5 py-2.5 text-center whitespace-nowrap">
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       hasShadowing
@@ -209,23 +209,23 @@ export function MissionComprehensiveReport({
                         : 'bg-slate-100 text-slate-500'
                     }`}
                   >
-                    {hasShadowing && <CheckCircle2 className="h-3 w-3" />}
+                    {hasShadowing && <CheckCircle2 className="h-3 w-3 shrink-0" />}
                     {hasShadowing ? '완료' : '대기'}
                   </span>
                 </td>
-                <td className="px-4 py-2.5 text-right font-bold text-slate-900 tabular-nums">
+                <td className="px-3.5 py-2.5 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                   {shadowAvg !== null ? `평균 ${shadowAvg}점` : '-'}
                 </td>
               </tr>
 
               <tr>
-                <td className="px-4 py-2.5 font-semibold text-slate-800">
+                <td className="px-3.5 py-2.5 font-semibold text-slate-800 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
-                    <Puzzle className="h-3.5 w-3.5 text-amber-600" />
-                    2단계 · 단어 퍼즐 게임
+                    <Puzzle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                    2단계 · 단어 퍼즐
                   </span>
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-2.5 py-2.5 text-center whitespace-nowrap">
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       hasPuzzle
@@ -233,11 +233,11 @@ export function MissionComprehensiveReport({
                         : 'bg-slate-100 text-slate-500'
                     }`}
                   >
-                    {hasPuzzle && <CheckCircle2 className="h-3 w-3" />}
+                    {hasPuzzle && <CheckCircle2 className="h-3 w-3 shrink-0" />}
                     {hasPuzzle ? '완료' : '대기'}
                   </span>
                 </td>
-                <td className="px-4 py-2.5 text-right font-bold text-slate-900 tabular-nums">
+                <td className="px-3.5 py-2.5 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                   {assignment.puzzleAccuracy !== undefined
                     ? `정답률 ${assignment.puzzleAccuracy}%`
                     : hasPuzzle
@@ -247,13 +247,13 @@ export function MissionComprehensiveReport({
               </tr>
 
               <tr>
-                <td className="px-4 py-2.5 font-semibold text-slate-800">
+                <td className="px-3.5 py-2.5 font-semibold text-slate-800 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
-                    <Mic className="h-3.5 w-3.5 text-indigo-600" />
-                    3단계 · 10문제 묻고 답하기
+                    <Mic className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                    3단계 · 10문제 테스트
                   </span>
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-2.5 py-2.5 text-center whitespace-nowrap">
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       quiz
@@ -261,11 +261,11 @@ export function MissionComprehensiveReport({
                         : 'bg-slate-100 text-slate-500'
                     }`}
                   >
-                    {quiz && <CheckCircle2 className="h-3 w-3" />}
+                    {quiz && <CheckCircle2 className="h-3 w-3 shrink-0" />}
                     {quiz ? '완료' : '대기'}
                   </span>
                 </td>
-                <td className="px-4 py-2.5 text-right font-bold text-slate-900 tabular-nums">
+                <td className="px-3.5 py-2.5 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                   {quiz
                     ? `${quiz.passedCount}/${quiz.totalQuestions}통과 · ${quiz.overallScore}점`
                     : '-'}

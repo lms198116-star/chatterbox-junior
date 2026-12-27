@@ -308,7 +308,7 @@ export default function ParentPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full sm:w-auto">
                   <div className="rounded-2xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-center">
                     <div className="text-[11px] text-neutral-500">엑센트</div>
                     <div className="text-lg font-bold text-neutral-900 tabular-nums">

@@ -1,9 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Eye, EyeOff, Lock, User } from 'lucide-react';
+
+function getHomePathForRole(role?: string): string {
+  if (role === 'admin') return '/super-admin';
+  if (role === 'academy') return '/admin';
+  if (role === 'parent') return '/parent';
+  return '/';
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,6 +19,30 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  // If already logged in, never show login screen on mobile Back — redirect straight to home
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then(async (res) => {
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.user?.role) {
+            router.replace(getHomePathForRole(data.user.role));
+            return;
+          }
+        }
+        setCheckingSession(false);
+      })
+      .catch(() => {
+        if (active) setCheckingSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const performLogin = async (id: string, pw: string) => {
     setError('');
@@ -29,22 +60,21 @@ export default function LoginPage() {
         return;
       }
 
-      const role = data.user?.role;
-      if (role === 'admin') {
-        router.push('/super-admin');
-      } else if (role === 'academy') {
-        router.push('/admin');
-      } else if (role === 'parent') {
-        router.push('/parent');
-      } else {
-        router.push('/');
-      }
+      router.replace(getHomePathForRole(data.user?.role));
       router.refresh();
     } catch {
       setError('네트워크 오류가 발생했습니다.');
       setLoading(false);
     }
   };
+
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-slate-400">
+        로그인 상태 확인 중...
+      </div>
+    );
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

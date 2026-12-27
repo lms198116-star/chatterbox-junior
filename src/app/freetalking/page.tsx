@@ -605,16 +605,18 @@ export default function FreeTalkingPage() {
                   startListeningOnce((spoken) => sendMessage(spoken));
                 }
               }}
-              className={`inline-flex items-center gap-2 rounded-full px-6 py-3 text-xs font-bold transition disabled:opacity-40 ${
+              className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-xs font-bold text-center transition disabled:opacity-40 ${
                 listening
                   ? 'bg-red-500 text-white animate-pulse'
                   : 'bg-[#18c2bd] text-white hover:bg-[#0f9f9a]'
               }`}
             >
-              <Mic className="h-4 w-4" />
-              {listening
-                ? '듣고 있어요! 말이 끝나고 2.5초 후 자동 전송 (바로 보내려면 클릭)'
-                : '마이크 누르고 영어로 말하기'}
+              <Mic className="h-4 w-4 shrink-0" />
+              <span>
+                {listening
+                  ? '듣고 있어요! 말 끝나면 자동 전송 (누르면 바로 전송)'
+                  : '마이크 누르고 영어로 말하기'}
+              </span>
             </button>
           </div>
         </section>
