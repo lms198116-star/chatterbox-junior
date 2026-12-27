@@ -821,9 +821,6 @@ export default function AdminPage() {
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <div className="flex items-center gap-2">
-                                  <span className="text-xs font-bold text-slate-500">
-                                    {hw.date}
-                                  </span>
                                   <span
                                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                       isDone
@@ -892,16 +889,6 @@ export default function AdminPage() {
               </div>
 
                               <div className="flex items-center gap-3 text-xs text-slate-600">
-                                <span className="inline-flex items-center gap-1">
-                                  <Clock className="h-3.5 w-3.5 text-slate-400" />
-                                  시작: <strong>{formatKstTime(hw.startedAt)}</strong>
-                                </span>
-                                {hw.overallAccuracy !== undefined && (
-                                  <span>
-                                    정확도 <strong>{hw.overallAccuracy}%</strong> · 유창성{' '}
-                                    <strong>{hw.overallFluency}%</strong>
-                                  </span>
-                                )}
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteAssignment(hw)}
@@ -986,7 +973,7 @@ export default function AdminPage() {
 
                             <div className="space-y-2">
                               <label className="block text-xs font-semibold text-slate-700">
-                                수업내용 피드백 (수업 있는 날에만 작성해 전송하세요)
+                                수업내용 피드백
                               </label>
                               <textarea
                                 rows={2}

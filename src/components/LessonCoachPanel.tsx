@@ -537,9 +537,9 @@ export function LessonCoachPanel({
       <div className="space-y-3">
         <div className="grid grid-cols-3 gap-2">
           {[
-            { id: 'review' as const, label: '① 복습 (3분)', sub: '한글→영어 말하기' },
-            { id: 'main' as const, label: '② 본수업 (18분)', sub: '단어 바꿔 따라하기' },
-            { id: 'personal' as const, label: '③ 실전회화 (4분)', sub: '선생님 질문·대화' },
+            { id: 'review' as const, label: '① 복습 (3분)' },
+            { id: 'main' as const, label: '② 본수업 (18분)' },
+            { id: 'personal' as const, label: '③ 실전회화 (4분)' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -552,7 +552,6 @@ export function LessonCoachPanel({
               }`}
             >
               <div className="text-xs font-bold">{tab.label}</div>
-              <div className="text-[10px] opacity-80 mt-0.5">{tab.sub}</div>
             </button>
           ))}
         </div>
@@ -838,49 +837,79 @@ export function LessonCoachPanel({
                   ? `새 숙제로 다시 배부 (${combinedHomework.length}문장)`
                   : `오늘 배운 문장 숙제주기 (${combinedHomework.length}문장)`}
             </button>
+            <button
+              type="button"
+              onClick={() => setManualOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold transition ${
+                manualOpen
+                  ? 'bg-slate-900 text-white hover:bg-slate-800'
+                  : 'border border-slate-300 bg-white text-slate-800 hover:border-slate-900'
+              }`}
+            >
+              <PenLine className="h-3.5 w-3.5" />
+              개별숙제주기
+              {manualOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
           </div>
         </div>
 
-        <div className="text-[11px] text-[#0b7a76]/80">
-          교재 문장 전체 + 패턴별 응용 문장을 골고루 추려 최대 50문장까지 쉐도잉 숙제로 배부되며, 단어 퍼즐은 이 중 20문장이 랜덤 출제됩니다.
-        </div>
+        {manualOpen && (
+          <form
+            onSubmit={handleAssignManual}
+            className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-800">
+                개별 숙제 직접 입력 (줄마다 영어 문장 | 한국어 뜻 형식, 영어만 써도 자동 번역)
+              </div>
+              {manualSentences.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setManualSentences('')}
+                  className="text-[11px] font-semibold text-slate-400 hover:text-rose-600"
+                >
+                  내용 지우기
+                </button>
+              )}
+            </div>
+            <textarea
+              rows={5}
+              value={manualSentences}
+              onChange={(e) => setManualSentences(e.target.value)}
+              placeholder={
+                'I go to school. | 나는 학교에 간다.\nShe likes apples. | 그녀는 사과를 좋아한다.\n(영어 문장만 줄바꿈해서 넣어도 한국어 뜻이 자동 생성됩니다)'
+              }
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs leading-relaxed outline-none focus:border-[#18c2bd] focus:bg-white"
+              required
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-500">
+                입력된 문장:{' '}
+                <strong className="text-slate-900">
+                  {manualSentences
+                    .split('\n')
+                    .map((l) => l.trim())
+                    .filter(Boolean).length}
+                  문장
+                </strong>{' '}
+                · 날짜 {hwDate} · {hwRounds}회
+              </span>
+              <button
+                type="submit"
+                disabled={assigning || !manualSentences.trim()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-5 py-2 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {assigning ? '배부 중...' : `${studentName} 학생에게 개별 숙제 배부하기`}
+              </button>
+            </div>
+          </form>
+        )}
 
         {assignFeedback && (
           <div className="rounded-xl bg-white border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700">
             ✓ {assignFeedback}
           </div>
-        )}
-      </div>
-
-      {/* Collapsible Manual Input Fallback */}
-      <div>
-        <button
-          type="button"
-          onClick={() => setManualOpen((v) => !v)}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-slate-700"
-        >
-          {manualOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          교재 외 문장 직접 입력해서 배부하기
-        </button>
-
-        {manualOpen && (
-          <form onSubmit={handleAssignManual} className="mt-2.5 space-y-2">
-            <textarea
-              rows={3}
-              value={manualSentences}
-              onChange={(e) => setManualSentences(e.target.value)}
-              placeholder="줄마다 영어 문장 | 한국어 뜻 형식으로 입력"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs outline-none focus:border-[#18c2bd] focus:bg-white"
-              required
-            />
-            <button
-              type="submit"
-              disabled={assigning}
-              className="rounded-full bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              직접 입력 문장 숙제주기
-            </button>
-          </form>
         )}
       </div>
     </section>

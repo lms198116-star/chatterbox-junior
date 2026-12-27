@@ -117,19 +117,11 @@ export default function ParentPage() {
 
         {/* Header */}
         <section className="rounded-3xl border border-neutral-200 bg-white p-6 sm:p-7">
-          <div className="text-[11px] font-semibold tracking-[0.14em] text-neutral-400 uppercase">
-            PARENT REPORT
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
-              <div>
-                <h1 className="font-serif-editorial text-2xl font-bold text-neutral-900">
-                  {student.name} 학생 일일 학습 리포트
-                </h1>
-                <p className="text-xs text-neutral-500 mt-1">
-                  {student.grade} · 기준일 {today}
-                </p>
-              </div>
+              <h1 className="font-serif-editorial text-2xl font-bold text-neutral-900">
+                {student.name} 학생 일일 학습 리포트
+              </h1>
               <button
                 type="button"
                 onClick={() => setScheduleModalOpen(true)}
@@ -198,18 +190,14 @@ export default function ParentPage() {
             )}
           </div>
 
-          {/* Discount Coupon Milestone */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
-            <span>
-              달성 혜택: 10일(5%) · 20일(10%) · 30일(20%) 수강료 할인
-            </span>
-            {coupons.length > 0 && (
+          {coupons.length > 0 && (
+            <div className="mt-4 flex justify-end text-xs">
               <span className="inline-flex items-center gap-1 font-semibold text-neutral-900">
                 <Award className="h-3.5 w-3.5" />
                 보유 쿠폰 {coupons.filter((c) => !c.used).length}장
               </span>
-            )}
-          </div>
+            </div>
+          )}
         </section>
 
         {/* Sent Analysis Reports */}
