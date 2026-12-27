@@ -615,9 +615,31 @@ async function generatePersonalWithGemini(
   chapterTitle: string,
   pattern: string,
   todaySentences: string[],
+  series?: string,
 ): Promise<RawPersonalGemini | null> {
-  const prompt = `당신은 한국 초·중·고등학생과 재미있게 영어 수다를 떠는 친절한 원어민 선생님입니다.
-오늘 수업에서 배운 핵심 동사·표현을 **학생들이 실제로 관심 있어 하고 대답하고 싶어지는 주제**에 녹여서, 선생님이 눈앞의 학생에게 자연스럽게 물어보는 **진짜 영어 질문 15개**를 만들어 주세요.
+  const contextGuide =
+    series === 'travel'
+      ? `당신은 해외 여행지(공항 직원, 입국심사관, 호텔 프런트, 식당 직원, 상점 점원, 투어 가이드, 약사) 역할을 맡아 학생과 실전 롤플레이를 하는 친절한 원어민 선생님입니다.
+오늘 배운 여행영어 패턴을 **학생이 실제 해외 여행 상황에서 바로 대답으로 써먹을 수 있도록**, 직원/현지인이 여행객에게 실제로 건네는 자연스러운 질문 15개를 만들어 주세요.`
+      : series === 'toeic_speaking'
+        ? `당신은 토익스피킹(TOEIC Speaking) 실전 시험관 역할을 맡은 친절한 원어민 코치입니다.
+오늘 배운 토익스피킹 핵심 패턴과 템플릿을 **학습자가 바로 입 밖으로 꺼내 답할 수 있도록**, 실제 시험(Part 1~5) 및 일상·비즈니스 인터뷰에서 나오는 자연스러운 실전 질문 15개를 만들어 주세요.`
+        : `당신은 한국 초·중·고등학생과 재미있게 영어 수다를 떠는 친절한 원어민 선생님입니다.
+오늘 수업에서 배운 핵심 동사·표현을 **학생들이 실제로 관심 있어 하고 대답하고 싶어지는 주제**에 녹여서, 선생님이 눈앞의 학생에게 자연스럽게 물어보는 **진짜 영어 질문 15개**를 만들어 주세요.`;
+
+  const topicGuide =
+    series === 'travel'
+      ? `2. **실제 해외여행 상황 롤플레이**: 오늘 주제(${chapterTitle})에 맞춰 공항·호텔·식당·쇼핑·관광·긴급 상황의 현지 직원/가이드가 묻는 생생한 질문을 만드세요.
+   - 예) 체크인/입국심사 → Q: "What is the purpose of your visit?" → A: "I'm here for vacation."
+   - 예) 식당/카페 → Q: "Are you ready to order?" → A: "Yes, I'd like to order an iced Americano."`
+      : series === 'toeic_speaking'
+        ? `2. **토익스피킹 실전 인터뷰·의견 질문**: 오늘 주제(${chapterTitle})에 맞춰 학습자가 오늘 배운 템플릿 문장으로 바로 대답할 수 있는 명확한 질문을 만드세요.
+   - 예) 빈도/선호 → Q: "How often do you go shopping?" → A: "I usually go shopping once a week."
+   - 예) 의견 제시 → Q: "Do you prefer working from home or in an office?" → A: "I strongly agree that remote work is effective."`
+        : `2. **학생 니즈·관심사 중심의 생생한 대화 주제**를 적극 활용하세요:
+   - 영화/애니(Marvel movie series, Spider-Man, Disney, Pixar), K-POP(BTS, NewJeans, IVE), 게임(Minecraft, Roblox), 유튜브, 학교 수업(today's class, English/math class), 좋아하는 음식(pizza, chicken, tteokbokki), 방과 후, 주말, 반려동물, 날씨, 반 친구, 엄마·아빠!`;
+
+  const prompt = `${contextGuide}
 
 [오늘 배운 교재 문장 (${book}권 / ${chapterTitle} / ${pattern})]
 ${todaySentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}
@@ -635,21 +657,10 @@ ${todaySentences.map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
 절대 규칙 (하나라도 어기면 안 됩니다):
 1. **모든 teacherQuestion은 반드시 물음표(?)로 끝나는 진짜 의문문**이어야 합니다. 평서문("She knows ...", "He is ...")은 절대 넣지 마세요!
-2. **학생 니즈·관심사 중심의 생생한 대화 주제**를 적극 활용하세요:
-   - 영화/애니(Marvel movie series, Spider-Man, Disney, Pixar), K-POP(BTS, NewJeans, IVE), 게임(Minecraft, Roblox), 유튜브, 학교 수업(today's class, English/math class), 좋아하는 음식(pizza, chicken, tteokbokki), 방과 후, 주말, 반려동물, 날씨, 반 친구, 엄마·아빠!
-3. **오늘 배운 핵심 동사·패턴으로 대답이 자연스럽게 이어지는 질문**을 만드세요:
-   - 예) 'understand'를 배웠다면:
-     - Q: "Do you understand today's class?" → A: "Yes, I understand today's class."
-     - Q: "Do you understand English movies without subtitles?" → A: "No, I don't understand English movies without subtitles."
-   - 예) 'know'를 배웠다면:
-     - Q: "Do you know the Marvel movie series?" → A: "Yes, I know the Marvel movie series."
-     - Q: "Does your mom know your favorite YouTuber?" → A: "No, she doesn't know my favorite YouTuber."
-   - 예) 'It is not cold'를 배웠다면:
-     - Q: "Is it cold outside right now?" → A: "No, it is not cold."
-   - 예) 'I'm hungry / busy'를 배웠다면:
-     - Q: "Are you hungry after school?" → A: "Yes, I'm hungry after school."
+${topicGuide}
+3. **오늘 배운 핵심 동사·패턴으로 대답이 자연스럽게 이어지는 질문**을 만드세요.
 4. **어색한 질문 절대 금지**:
-   - 지칭 대상이 없는 "Does she ...?", "Does he ...?", "Do I know you?" 금지! 반드시 "Does your best friend ...?", "Does your mom ...?", "Is your dad ...?"처럼 명확한 대상을 쓰세요.
+   - 지칭 대상이 없는 "Does she ...?", "Does he ...?", "Do I know you?" 금지!
    - 교재 속 가상 인물 이름(Liam, Maria, Tom 등) 금지!
 5. 반드시 **정확히 15개**의 서로 다른 자연스러운 원어민 영어 질문을 작성하세요.`;
 
@@ -679,6 +690,7 @@ async function generateChatterSwapsChunkWithGemini(
   book: number,
   chapterTitle: string,
   unitsChunk: { unitNum: number; pattern: string; sentences: string[] }[],
+  series?: string,
 ): Promise<RawChatterChunkGemini['unitScripts']> {
   const unitBreakdown = unitsChunk
     .map(
@@ -688,9 +700,24 @@ async function generateChatterSwapsChunkWithGemini(
     )
     .join('\n\n');
 
-  const levelLabel = book === 1 ? '초등·기초' : book === 2 ? '중등·중급' : '고등·고급';
+  const bookTitle =
+    series === 'travel'
+      ? '여행영어 핵심패턴 128'
+      : series === 'toeic_speaking'
+        ? '토익스피킹 핵심패턴 128'
+        : `채터시리즈 ${book}권(${book === 1 ? '초등·기초' : book === 2 ? '중등·중급' : '고등·고급'})`;
+  const levelLabel =
+    series === 'travel'
+      ? '해외여행 실전'
+      : series === 'toeic_speaking'
+        ? '토익스피킹 실전'
+        : book === 1
+          ? '초등·기초'
+          : book === 2
+            ? '중등·중급'
+            : '고등·고급';
   const prompt = `당신은 영어 회화 학원의 25분 패턴 말하기 수업 코치입니다.
-교재: 채터시리즈 ${book}권(${levelLabel}) / ${chapterTitle}
+교재: ${bookTitle} / ${chapterTitle}
 
 아래 각 패턴의 교재 문장마다 **쉬운 단어 1~2개만 바꿔서 따라 말하기 연습하는 wordSwaps를 정확히 2개씩** 만들어 주세요.
 
@@ -758,7 +785,10 @@ export async function POST(req: NextRequest) {
           },
         ];
 
-  const isChatter = current.series === 'chatter';
+  const isChatter =
+    current.series === 'chatter' ||
+    current.series === 'travel' ||
+    current.series === 'toeic_speaking';
 
   let prevSentences = prev ? prev.sentences : [];
   let prevKoreans = prev?.koreanSentences || [];
@@ -786,7 +816,13 @@ export async function POST(req: NextRequest) {
       const [chunkResults, pAi] = await Promise.all([
         Promise.all(
           chunks.map((ch) =>
-            generateChatterSwapsChunkWithGemini(apiKey, current.book, current.chapterTitle, ch),
+            generateChatterSwapsChunkWithGemini(
+              apiKey,
+              current.book,
+              current.chapterTitle,
+              ch,
+              current.series,
+            ),
           ),
         ),
         generatePersonalWithGemini(
@@ -795,6 +831,7 @@ export async function POST(req: NextRequest) {
           current.chapterTitle,
           current.pattern,
           current.sentences,
+          current.series,
         ),
       ]);
       personalAi = pAi;

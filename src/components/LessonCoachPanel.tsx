@@ -191,31 +191,61 @@ export function LessonCoachPanel({
 
   const getCombinedHomeworkSentences = () => {
     if (!currentLesson) return [] as { english: string; korean: string }[];
+    const MAX_HOMEWORK_SENTENCES = 50;
+
     const base =
       script && script.homeworkSentences.length > 0
         ? script.homeworkSentences
         : currentLesson.sentences.map((eng) => ({ english: eng, korean: '' }));
 
-    const swaps =
-      script?.main15Min?.flatMap((block) =>
+    const seen = new Set<string>();
+    const combined: { english: string; korean: string }[] = [];
+
+    const tryPush = (item: { english: string; korean: string }) => {
+      if (combined.length >= MAX_HOMEWORK_SENTENCES) return false;
+      const eng = (item.english || '').trim();
+      if (!eng) return false;
+      const key = eng.toLowerCase().replace(/[.!?]+$/, '');
+      if (seen.has(key)) return false;
+      seen.add(key);
+      combined.push({ english: eng, korean: (item.korean || '').trim() });
+      return true;
+    };
+
+    // 1) 모든 패턴의 교재 문장 우선 포함 (최대 50문장)
+    for (const item of base) {
+      tryPush(item);
+    }
+
+    // 2) 남은 자리만큼 각 패턴(유닛)의 응용 문장을 라운드 로빈으로 골고루 추려서 채움
+    if (combined.length < MAX_HOMEWORK_SENTENCES && script?.main15Min?.length) {
+      const unitSwapQueues = script.main15Min.map((block) =>
         (block.bookSentences || []).flatMap((bs) =>
           (bs.wordSwaps || []).map((sw) => ({
             english: sw.targetEnglish,
             korean: sw.korean,
           })),
         ),
-      ) || [];
+      );
 
-    const seen = new Set<string>();
-    const combined: { english: string; korean: string }[] = [];
-    for (const item of [...base, ...swaps]) {
-      const eng = (item.english || '').trim();
-      if (!eng) continue;
-      const key = eng.toLowerCase().replace(/[.!?]+$/, '');
-      if (seen.has(key)) continue;
-      seen.add(key);
-      combined.push({ english: eng, korean: (item.korean || '').trim() });
+      let madeProgress = true;
+      const cursors = unitSwapQueues.map(() => 0);
+      while (combined.length < MAX_HOMEWORK_SENTENCES && madeProgress) {
+        madeProgress = false;
+        for (let u = 0; u < unitSwapQueues.length; u++) {
+          if (combined.length >= MAX_HOMEWORK_SENTENCES) break;
+          const queue = unitSwapQueues[u];
+          while (cursors[u] < queue.length) {
+            const candidate = queue[cursors[u]++];
+            if (tryPush(candidate)) {
+              madeProgress = true;
+              break;
+            }
+          }
+        }
+      }
     }
+
     return combined;
   };
 
@@ -387,11 +417,13 @@ export function LessonCoachPanel({
       <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
         {/* Series Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-bold text-slate-500 mr-1">교재 선택</span>
             {([
               { id: 'leeyoungji' as const, label: '이영지 교재' },
               { id: 'chatter' as const, label: '채터시리즈' },
+              { id: 'travel' as const, label: '여행영어' },
+              { id: 'toeic_speaking' as const, label: '토익스피킹' },
             ]).map((s) => (
               <button
                 key={s.id}
@@ -410,36 +442,46 @@ export function LessonCoachPanel({
           <span className="text-[11px] font-semibold text-slate-400">
             {selectedSeries === 'chatter'
               ? '초등·중등·고등 핵심패턴 각 128개 (16일 완성)'
-              : '이영지 1·2·3권 패턴 회화'}
+              : selectedSeries === 'travel'
+                ? '출국~귀국 여행영어 핵심패턴 128 (16일 완성)'
+                : selectedSeries === 'toeic_speaking'
+                  ? 'Part 1~5 토익스피킹 핵심패턴 128 (16일 완성)'
+                  : '이영지 1·2·3권 패턴 회화'}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            {([1, 2, 3] as const).map((b) => {
-              const label =
-                selectedSeries === 'chatter'
-                  ? b === 1
-                    ? '1권 초등·기초'
-                    : b === 2
-                      ? '2권 중등·중급'
-                      : '3권 고등·고급'
-                  : `${b}권`;
-              return (
-                <button
-                  key={b}
-                  type="button"
-                  onClick={() => handleBookSelect(b)}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                    selectedBook === b
-                      ? 'bg-[#18c2bd] text-white'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:border-[#18c2bd]'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
+            {selectedSeries === 'travel' || selectedSeries === 'toeic_speaking' ? (
+              <span className="rounded-full bg-[#18c2bd] px-3 py-1 text-xs font-bold text-white">
+                {selectedSeries === 'travel' ? '여행영어 핵심패턴 128' : '토익스피킹 핵심패턴 128'}
+              </span>
+            ) : (
+              ([1, 2, 3] as const).map((b) => {
+                const label =
+                  selectedSeries === 'chatter'
+                    ? b === 1
+                      ? '1권 초등·기초'
+                      : b === 2
+                        ? '2권 중등·중급'
+                        : '3권 고등·고급'
+                    : `${b}권`;
+                return (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => handleBookSelect(b)}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      selectedBook === b
+                        ? 'bg-[#18c2bd] text-white'
+                        : 'bg-white border border-slate-200 text-slate-600 hover:border-[#18c2bd]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -800,7 +842,7 @@ export function LessonCoachPanel({
         </div>
 
         <div className="text-[11px] text-[#0b7a76]/80">
-          교재 문장 + 단어 교체 연습 문장이 모두 쉐도잉 숙제로 배부되며, 단어 퍼즐은 이 중 20문장이 랜덤 출제됩니다.
+          교재 문장 전체 + 패턴별 응용 문장을 골고루 추려 최대 50문장까지 쉐도잉 숙제로 배부되며, 단어 퍼즐은 이 중 20문장이 랜덤 출제됩니다.
         </div>
 
         {assignFeedback && (

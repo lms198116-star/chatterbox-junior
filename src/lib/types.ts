@@ -144,7 +144,7 @@ export interface ClassNote {
   updatedAt: string;
 }
 
-export type CurriculumSeries = 'leeyoungji' | 'chatter';
+export type CurriculumSeries = 'leeyoungji' | 'chatter' | 'travel' | 'toeic_speaking';
 
 export interface CurriculumLesson {
   id: string;
