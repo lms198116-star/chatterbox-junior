@@ -165,7 +165,7 @@ export async function POST(
     } else {
       db.assignments.push(newAssignment);
     }
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ assignment: newAssignment });
   }
 
@@ -177,7 +177,7 @@ export async function POST(
     if (db.assignments.length === beforeLen) {
       return NextResponse.json({ error: '해당 과제를 찾을 수 없습니다.' }, { status: 404 });
     }
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ ok: true });
   }
 

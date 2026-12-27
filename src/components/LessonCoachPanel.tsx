@@ -253,6 +253,37 @@ export function LessonCoachPanel({
 
   const existingHwForDate = assignments.find((a) => a.date === hwDate) || null;
 
+  const getMergedHomeworkSentences = () => {
+    if (!existingHwForDate) return combinedHomework;
+    const MAX_MERGED = 60;
+    const HALF = 30;
+
+    const normKey = (eng: string) => eng.trim().toLowerCase().replace(/[.!?]+$/, '');
+    const existingList = existingHwForDate.sentences.map((s) => ({
+      english: s.english.trim(),
+      korean: (s.korean || '').trim(),
+    }));
+
+    const existingKeys = new Set(existingList.map((s) => normKey(s.english)));
+    const newUnique = combinedHomework.filter((s) => !existingKeys.has(normKey(s.english)));
+
+    // If both together fit within 60, include 100% of both lessons
+    if (existingList.length + newUnique.length <= MAX_MERGED) {
+      return [...existingList, ...newUnique];
+    }
+
+    // Balanced 50/50 split (up to 30 from Lesson 1 + up to 30 from Lesson 2, filling extras up to 60)
+    const takeFromExisting = Math.min(
+      existingList.length,
+      Math.max(HALF, MAX_MERGED - newUnique.length),
+    );
+    const takeFromNew = Math.min(newUnique.length, MAX_MERGED - takeFromExisting);
+
+    return [...existingList.slice(0, takeFromExisting), ...newUnique.slice(0, takeFromNew)];
+  };
+
+  const mergedHomework = getMergedHomeworkSentences();
+
   const handleDeleteAssignedHomework = async () => {
     if (!existingHwForDate) return;
     if (!confirm(`${hwDate}에 배부된 숙제(${existingHwForDate.sentences.length}문장)를 삭제하시겠습니까?`)) {
@@ -278,9 +309,9 @@ export function LessonCoachPanel({
     }
   };
 
-  const handleAssignTodayLesson = async () => {
+  const handleAssignTodayLesson = async (mode: 'replace' | 'merge' = 'replace') => {
     if (!currentLesson) return;
-    const sentences = getCombinedHomeworkSentences();
+    const sentences = mode === 'merge' ? getMergedHomeworkSentences() : getCombinedHomeworkSentences();
 
     const sentencesText = sentences
       .map((s) => (s.korean ? `${s.english} | ${s.korean}` : s.english))
@@ -301,10 +332,16 @@ export function LessonCoachPanel({
       });
       if (res.ok) {
         await onHomeworkAssigned();
+        const actionMsg =
+          mode === 'merge'
+            ? `기존 숙제와 합쳐 1개 숙제(${sentences.length}문장)로 배부했습니다!`
+            : `쉐도잉 숙제(${sentences.length}문장)를 배부했습니다!`;
         if (autoAdvance && nextLesson) {
           await moveToLesson(nextLesson.id, currentLesson.id);
           setAssignFeedback(
-            `쉐도잉 숙제(${sentences.length}문장)를 배부하고 다음 진도로 이동했습니다!`,
+            mode === 'merge'
+              ? `2개 진도를 1개 숙제(${sentences.length}문장)로 합쳐 배부하고 다음 진도로 이동했습니다!`
+              : `쉐도잉 숙제(${sentences.length}문장)를 배부하고 다음 진도로 이동했습니다!`,
           );
         } else {
           await fetch('/api/admin/curriculum', {
@@ -316,7 +353,7 @@ export function LessonCoachPanel({
               markCompletedId: currentLesson.id,
             }),
           });
-          setAssignFeedback(`오늘 배운 ${sentences.length}문장을 쉐도잉 숙제로 배부했습니다!`);
+          setAssignFeedback(actionMsg);
         }
       } else {
         const err = await res.json().catch(() => ({}));
@@ -813,30 +850,46 @@ export function LessonCoachPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {existingHwForDate && (
+            {existingHwForDate ? (
+              <>
+                <button
+                  type="button"
+                  disabled={assigning || !currentLesson}
+                  onClick={() => handleAssignTodayLesson('merge')}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#18c2bd] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0f9f9a] disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {assigning ? '처리 중...' : `오늘 숙제에 합치기 (총 ${mergedHomework.length}문장)`}
+                </button>
+                <button
+                  type="button"
+                  disabled={assigning || !currentLesson}
+                  onClick={() => handleAssignTodayLesson('replace')}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#18c2bd] bg-white px-4 py-2 text-xs font-bold text-[#0b7a76] transition hover:bg-[#e6faf9] disabled:opacity-50"
+                >
+                  새 숙제로 교체 ({combinedHomework.length}문장)
+                </button>
+                <button
+                  type="button"
+                  disabled={assigning}
+                  onClick={handleDeleteAssignedHomework}
+                  className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  숙제 삭제 ({existingHwForDate.sentences.length}문장)
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
-                disabled={assigning}
-                onClick={handleDeleteAssignedHomework}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                disabled={assigning || !currentLesson}
+                onClick={() => handleAssignTodayLesson('replace')}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#18c2bd] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0f9f9a] disabled:opacity-50"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                {hwDate} 숙제 삭제 ({existingHwForDate.sentences.length}문장)
+                <Send className="h-3.5 w-3.5" />
+                {assigning ? '처리 중...' : `오늘 배운 문장 숙제주기 (${combinedHomework.length}문장)`}
               </button>
             )}
-            <button
-              type="button"
-              disabled={assigning || !currentLesson}
-              onClick={handleAssignTodayLesson}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#18c2bd] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0f9f9a] disabled:opacity-50"
-            >
-              <Send className="h-3.5 w-3.5" />
-              {assigning
-                ? '처리 중...'
-                : existingHwForDate
-                  ? `새 숙제로 다시 배부 (${combinedHomework.length}문장)`
-                  : `오늘 배운 문장 숙제주기 (${combinedHomework.length}문장)`}
-            </button>
             <button
               type="button"
               onClick={() => setManualOpen((v) => !v)}
