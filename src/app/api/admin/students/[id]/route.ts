@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { generateAiShadowingComment, getKstTodayString, readDb, translateEnToKo, writeDb } from '@/lib/db';
+import { generateAiShadowingComment, getKstTodayString, readDbAsync, translateEnToKo, writeDb, writeDbAsync } from '@/lib/db';
 import type { Assignment, ProgressNote, SentenceItem } from '@/lib/types';
 
 async function parseSentencesInput(raw: string): Promise<SentenceItem[]> {
@@ -44,7 +44,7 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const db = readDb();
+  const db = await readDbAsync();
   const student = db.users.find(
     (u) =>
       u.id === id &&
@@ -100,7 +100,7 @@ export async function POST(
   }
 
   const { id: studentId } = await context.params;
-  const db = readDb();
+  const db = await readDbAsync();
   const student = db.users.find(
     (u) =>
       u.id === studentId &&
@@ -189,22 +189,17 @@ export async function POST(
       return NextResponse.json({ error: '해당 과제를 찾을 수 없습니다.' }, { status: 404 });
     }
     const assignment = db.assignments[idx];
-    const analyses = assignment.sentenceAnalyses || [];
-    const acc = assignment.overallAccuracy ?? 0;
-    const flu = assignment.overallFluency ?? 0;
+    const nextComment = (body.teacherComment ?? '').trim();
+    if (!nextComment) {
+      return NextResponse.json({ error: '전송할 수업내용 피드백을 입력해 주세요.' }, { status: 400 });
+    }
 
-    assignment.aiComment =
-      body.aiComment?.trim() ||
-      assignment.aiComment ||
-      (analyses.length > 0
-        ? generateAiShadowingComment(student.name, acc, flu, analyses)
-        : `${student.name} 학생의 ${assignment.date} 과제 진행 내역입니다.`);
-    assignment.teacherComment = (body.teacherComment ?? assignment.teacherComment ?? '').trim();
+    assignment.teacherComment = nextComment;
     assignment.parentFeedbackSent = true;
     assignment.parentFeedbackSentAt = new Date().toISOString();
 
     db.assignments[idx] = assignment;
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ assignment });
   }
 
@@ -269,7 +264,7 @@ export async function DELETE(
   }
 
   const { id: studentId } = await context.params;
-  const db = readDb();
+  const db = await readDbAsync();
   const student = db.users.find(
     (u) =>
       u.id === studentId &&

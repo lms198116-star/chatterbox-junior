@@ -444,8 +444,8 @@ export default function ParentPage() {
               {/* 3단계 일일미션 종합 성적표 & 6각형 레이더 차트 */}
               <MissionComprehensiveReport assignment={activeReport} />
 
-              {/* 정밀분석코멘트 & Teacher Comment */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              {/* 정밀분석코멘트 & (수업일 전송 시에만) 담당 강사 피드백 */}
+              <div className="space-y-3 pt-2">
                 <div className="rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-900 mb-2">
                     <Sparkles className="h-4 w-4 text-[#0f9f9a]" />
@@ -456,16 +456,17 @@ export default function ParentPage() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#18c2bd] bg-[#18c2bd] p-4 text-white">
-                  <div className="flex items-center gap-1.5 text-xs font-bold mb-2">
-                    <MessageSquareText className="h-4 w-4" />
-                    담당 강사 코멘트
+                {activeReport.teacherComment?.trim() && (
+                  <div className="rounded-2xl border border-[#18c2bd] bg-[#18c2bd] px-4 py-3.5 text-white">
+                    <div className="flex items-center gap-1.5 text-xs font-bold mb-1.5">
+                      <MessageSquareText className="h-4 w-4" />
+                      담당 강사 수업 피드백
+                    </div>
+                    <p className="text-xs leading-relaxed text-white/95 whitespace-pre-line">
+                      {activeReport.teacherComment.trim()}
+                    </p>
                   </div>
-                  <p className="text-xs leading-relaxed text-white/95">
-                    {activeReport.teacherComment ||
-                      '오늘도 성실히 쉐도잉 과제를 완료했습니다!'}
-                  </p>
-                </div>
+                )}
               </div>
             </div>
           )}

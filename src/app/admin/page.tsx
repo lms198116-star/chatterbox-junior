@@ -294,6 +294,11 @@ export default function AdminPage() {
 
   const handleSendFeedback = async (assignment: Assignment) => {
     if (!selectedId) return;
+    const trimmed = (teacherComments[assignment.id] || '').trim();
+    if (!trimmed) {
+      showToast('전송할 수업내용 피드백을 입력해 주세요.');
+      return;
+    }
     setSendingFeedbackId(assignment.id);
     try {
       const res = await fetch(`/api/admin/students/${selectedId}`, {
@@ -302,14 +307,13 @@ export default function AdminPage() {
         body: JSON.stringify({
           type: 'send_parent_feedback',
           assignmentId: assignment.id,
-          teacherComment: teacherComments[assignment.id] || '',
-          aiComment: assignment.aiComment || '',
+          teacherComment: trimmed,
         }),
       });
       if (res.ok) {
         await refreshStudentDetail(selectedId);
         await fetchStudents(query);
-        showToast('학부모 전용 계정으로 오늘의 쉐도잉 분석지가 발송되었습니다.');
+        showToast('학부모님께 수업내용 피드백이 전송되었습니다.');
       }
     } finally {
       setSendingFeedbackId(null);
@@ -946,7 +950,7 @@ export default function AdminPage() {
 
                             <div className="space-y-2">
                               <label className="block text-xs font-semibold text-slate-700">
-                                강사 코멘트 (학부모 분석지에 함께 전달됩니다)
+                                수업내용 피드백 (수업 있는 날에만 작성해 전송하세요)
                               </label>
                               <textarea
                                 rows={2}
@@ -960,19 +964,25 @@ export default function AdminPage() {
                                 placeholder="예: 오늘 의문문 억양이 아주 좋아졌습니다! 집에서도 칭찬해 주세요."
                                 className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-900 outline-none focus:border-[#18c2bd]"
                               />
-                              <button
-                                type="button"
-                                onClick={() => handleSendFeedback(hw)}
-                                disabled={sendingFeedbackId === hw.id}
-                                className="inline-flex items-center gap-1.5 rounded-full bg-[#18c2bd] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0f9f9a] disabled:opacity-50"
-                              >
-                                <Send className="h-3.5 w-3.5" />
-                                {sendingFeedbackId === hw.id
-                                  ? '발송 중...'
-                                  : hw.parentFeedbackSent
-                                    ? '수정 후 학부모 분석지 재발송'
-                                    : '학부모 분석지 발송하기'}
-                              </button>
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSendFeedback(hw)}
+                                  disabled={sendingFeedbackId === hw.id || !(teacherComments[hw.id] || '').trim()}
+                                  className="inline-flex items-center gap-1.5 rounded-full bg-[#18c2bd] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0f9f9a] disabled:opacity-50"
+                                >
+                                  <Send className="h-3.5 w-3.5" />
+                                  {sendingFeedbackId === hw.id
+                                    ? '전송 중...'
+                                    : '수업내용 피드백 전송'}
+                                </button>
+                                {hw.teacherComment?.trim() && (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    전송 완료
+                                  </span>
+                                )}
+                              </div>
               </div>
               </div>
                         );
