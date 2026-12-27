@@ -166,6 +166,7 @@ export async function PATCH(
       assignment.status = 'completed';
       assignment.completedAt = nowIso;
 
+      if (!db.missionDays) db.missionDays = {};
       const existingDays = db.missionDays[assignment.studentId] || [];
       if (!existingDays.includes(assignment.date)) {
         db.missionDays[assignment.studentId] = [...existingDays, assignment.date];
@@ -257,6 +258,7 @@ export async function PATCH(
       assignment.status = 'completed';
       assignment.completedAt = nowIso;
 
+      if (!db.missionDays) db.missionDays = {};
       const existingDays = db.missionDays[assignment.studentId] || [];
       if (!existingDays.includes(assignment.date)) {
         db.missionDays[assignment.studentId] = [...existingDays, assignment.date];

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { getKstTodayString, getMonthKey, readDb } from '@/lib/db';
+import { getKstTodayString, getMergedMissionDays, getMonthKey, readDbAsync } from '@/lib/db';
 
 export async function GET() {
   const user = await getSessionUser();
@@ -11,7 +11,7 @@ export async function GET() {
     return NextResponse.json({ error: '학부모 계정으로 로그인해 주세요.' }, { status: 403 });
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const student = db.users.find((u) => u.id === user.studentId && u.role === 'student');
   if (!student) {
     return NextResponse.json({ error: '연결된 학생 정보를 찾을 수 없습니다.' }, { status: 404 });
@@ -26,7 +26,7 @@ export async function GET() {
 
   const todayAssignment = allStudentAssignments.find((a) => a.date === today) || null;
   const sentReports = allStudentAssignments.filter((a) => a.parentFeedbackSent);
-  const missionDays = db.missionDays[student.id] || [];
+  const missionDays = getMergedMissionDays(db, student.id);
   const monthDaysCount = new Set(missionDays.filter((d) => d.startsWith(monthKey))).size;
   const coupons = db.coupons
     .filter((c) => c.studentId === student.id)

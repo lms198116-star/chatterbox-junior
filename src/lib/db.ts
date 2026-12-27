@@ -526,8 +526,16 @@ export function generateAiShadowingComment(
   return `${part1}${part2}${part3}${part4}`.trim();
 }
 
+export function getMergedMissionDays(db: AppDatabase, studentId: string): string[] {
+  const fromRecord = db.missionDays?.[studentId] || [];
+  const fromCompletedAssignments = (db.assignments || [])
+    .filter((a) => a.studentId === studentId && (a.status === 'completed' || a.quizCompleted))
+    .map((a) => a.date);
+  return Array.from(new Set([...fromRecord, ...fromCompletedAssignments])).sort();
+}
+
 export function syncMonthCoupons(db: AppDatabase, studentId: string, monthKey: string): RewardCoupon[] {
-  const days = (db.missionDays[studentId] || []).filter((d) => d.startsWith(monthKey));
+  const days = getMergedMissionDays(db, studentId).filter((d) => d.startsWith(monthKey));
   const uniqueDaysCount = new Set(days).size;
   const newlyIssued: RewardCoupon[] = [];
 

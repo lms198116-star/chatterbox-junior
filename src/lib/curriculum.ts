@@ -67,22 +67,91 @@ function buildPatternLessons(
   });
 }
 
-const leeBookDayCounters: Record<number, number> = { 1: 0, 2: 0, 3: 0 };
+function cleanLeeTopic(title: string): string {
+  return title.replace(/^(?:chapter|ch)\s*\d+\s*[).:\-]?\s*/i, '').trim() || title;
+}
 
-export const LEEYOUNGJI_LESSONS: CurriculumLesson[] = (
-  curriculumData as CurriculumLesson[]
-).map((l) => {
-  const day = (leeBookDayCounters[l.book] = (leeBookDayCounters[l.book] || 0) + 1);
-  const week = Math.ceil(day / 2);
-  const cleanTopic = l.chapterTitle
-    .replace(/^(?:chapter|ch)\s*\d+\s*[).:\-]?\s*/i, '')
-    .trim();
-  return {
-    ...l,
-    series: 'leeyoungji',
-    chapterTitle: `WEEK ${week} · DAY ${day} (${cleanTopic || l.chapterTitle})`,
-  };
-});
+function countWords(sentences: string[]): number {
+  return sentences.reduce(
+    (sum, s) => sum + s.trim().split(/\s+/).filter(Boolean).length,
+    0,
+  );
+}
+
+function buildLeeYoungjiLessons(raw: CurriculumLesson[]): CurriculumLesson[] {
+  const MAX_SENTENCES = 20;
+  const MAX_SHORT_SENTENCES = 30;
+  const MAX_SHORT_WORDS = 130;
+  const result: CurriculumLesson[] = [];
+  let globalOrder = 0;
+
+  for (const book of [1, 2, 3] as const) {
+    const bookItems = raw.filter((l) => l.book === book);
+    const mergedGroups: CurriculumLesson[][] = [];
+
+    for (const item of bookItems) {
+      const lastGroup = mergedGroups[mergedGroups.length - 1];
+      if (lastGroup) {
+        const lastSentences = lastGroup.reduce((sum, g) => sum + g.sentences.length, 0);
+        const lastWords = lastGroup.reduce((sum, g) => sum + countWords(g.sentences), 0);
+        const nextSentences = lastSentences + item.sentences.length;
+        const nextWords = lastWords + countWords(item.sentences);
+
+        if (
+          (nextWords <= MAX_SHORT_WORDS && nextSentences <= MAX_SHORT_SENTENCES) ||
+          nextSentences <= MAX_SENTENCES
+        ) {
+          lastGroup.push(item);
+          continue;
+        }
+      }
+      mergedGroups.push([item]);
+    }
+
+    mergedGroups.forEach((group, idx) => {
+      const day = idx + 1;
+      const week = Math.ceil(day / 2);
+      const first = group[0];
+      const topics = Array.from(new Set(group.map((g) => cleanLeeTopic(g.chapterTitle))));
+      const topicLabel = topics.join(' · ');
+
+      const combinedUnits = group.flatMap((g) =>
+        g.units && g.units.length > 0
+          ? g.units
+          : [{ unitNum: g.unitNum, pattern: g.pattern, sentences: g.sentences }],
+      );
+      const combinedSentences = combinedUnits.flatMap((u) => u.sentences);
+
+      const patternSummary =
+        group.length === 1
+          ? first.pattern
+          : combinedUnits
+              .map((u) => u.pattern)
+              .filter(Boolean)
+              .slice(0, 6)
+              .join(' · ') + (combinedUnits.length > 6 ? ' 외' : '');
+
+      result.push({
+        id: first.id,
+        series: 'leeyoungji',
+        order: globalOrder++,
+        book,
+        chapterNum: week,
+        chapterTitle: `WEEK ${week} · DAY ${day} (${topicLabel})`,
+        unitNum: day,
+        pattern: patternSummary,
+        units: combinedUnits,
+        sentences: combinedSentences,
+      });
+    });
+  }
+
+  return result;
+}
+
+export const LEEYOUNGJI_LESSONS: CurriculumLesson[] = buildLeeYoungjiLessons(
+  curriculumData as CurriculumLesson[],
+);
 
 export const CHATTER_LESSONS: CurriculumLesson[] = [
   ...buildPatternLessons('chatter', 'ch', 1, CHATTER_BOOK_1, 1),

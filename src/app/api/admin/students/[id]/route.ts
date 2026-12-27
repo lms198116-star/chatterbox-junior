@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { generateAiShadowingComment, getKstTodayString, readDbAsync, translateEnToKo, writeDb, writeDbAsync } from '@/lib/db';
+import { generateAiShadowingComment, getKstTodayString, getMergedMissionDays, readDbAsync, translateEnToKo, writeDb, writeDbAsync } from '@/lib/db';
 import type { Assignment, ProgressNote, SentenceItem } from '@/lib/types';
 
 async function parseSentencesInput(raw: string): Promise<SentenceItem[]> {
@@ -59,7 +59,7 @@ export async function GET(
   const assignments = db.assignments
     .filter((a) => a.studentId === student.id)
     .sort((a, b) => b.date.localeCompare(a.date));
-  const missionDays = db.missionDays[student.id] || [];
+  const missionDays = getMergedMissionDays(db, student.id);
   const coupons = db.coupons
     .filter((c) => c.studentId === student.id)
     .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
