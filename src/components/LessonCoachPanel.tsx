@@ -441,11 +441,11 @@ export function LessonCoachPanel({
           </div>
           <span className="text-[11px] font-semibold text-slate-400">
             {selectedSeries === 'chatter'
-              ? '초등·중등·고등 핵심패턴 각 128개 (16일 완성)'
+              ? '초등·중등·고등 핵심패턴 각 128개 (11주 · 22일 완성)'
               : selectedSeries === 'travel'
-                ? '출국~귀국 여행영어 핵심패턴 128 (16일 완성)'
+                ? '출국~귀국 여행영어 핵심패턴 128 (11주 · 22일 완성)'
                 : selectedSeries === 'toeic_speaking'
-                  ? 'Part 1~5 토익스피킹 핵심패턴 128 (16일 완성)'
+                  ? 'Part 1~5 토익스피킹 핵심패턴 128 (11주 · 22일 완성)'
                   : '이영지 1·2·3권 패턴 회화'}
           </span>
         </div>

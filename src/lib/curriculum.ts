@@ -13,25 +13,53 @@ function buildPatternLessons(
   days: ChatterDayRaw[],
   startOrder: number,
 ): CurriculumLesson[] {
-  return days.map((d, idx) => {
-    const units = d.patterns.map(([num, title, tip, pairs]) => ({
-      unitNum: num,
-      pattern: title,
-      tip,
-      sentences: pairs.map(([en]) => en),
-      koreanSentences: pairs.map(([, ko]) => ko),
+  const flatPatterns = days.flatMap((d) =>
+    d.patterns.map((p) => ({
+      topic: d.topic,
+      subtitle: d.subtitle,
+      num: p[0],
+      title: p[1],
+      tip: p[2],
+      pairs: p[3],
+    })),
+  );
+
+  // Split 128 patterns into 20 days of 6 patterns + final 2 days of 4 + 4 patterns (22 days / 11 weeks)
+  const chunks: (typeof flatPatterns)[] = [];
+  let cursor = 0;
+  while (cursor < flatPatterns.length) {
+    const remaining = flatPatterns.length - cursor;
+    const size = remaining === 8 ? 4 : Math.min(6, remaining);
+    chunks.push(flatPatterns.slice(cursor, cursor + size));
+    cursor += size;
+  }
+
+  return chunks.map((chunk, idx) => {
+    const day = idx + 1;
+    const week = Math.ceil(day / 2);
+    const units = chunk.map((p) => ({
+      unitNum: p.num,
+      pattern: p.title,
+      tip: p.tip,
+      sentences: p.pairs.map(([en]) => en),
+      koreanSentences: p.pairs.map(([, ko]) => ko),
     }));
-    const firstNum = d.patterns[0]?.[0] ?? 1;
-    const lastNum = d.patterns[d.patterns.length - 1]?.[0] ?? firstNum;
+    const firstNum = chunk[0]?.num ?? 1;
+    const lastNum = chunk[chunk.length - 1]?.num ?? firstNum;
+    const uniqueTopics = Array.from(new Set(chunk.map((p) => p.topic)));
+    const topicLabel = uniqueTopics.join(' · ');
+    const uniqueSubtitles = Array.from(new Set(chunk.map((p) => p.subtitle)));
+    const subtitleLabel = uniqueSubtitles[0] || '';
+
     return {
-      id: `${idPrefix}-b${book}-d${String(d.day).padStart(2, '0')}`,
+      id: `${idPrefix}-b${book}-d${String(day).padStart(2, '0')}`,
       series,
       order: startOrder + idx,
       book,
-      chapterNum: d.week,
-      chapterTitle: `WEEK ${d.week} · DAY ${d.day} (${d.topic})`,
-      unitNum: d.day,
-      pattern: `${d.subtitle} · 패턴 ${firstNum}~${lastNum}`,
+      chapterNum: week,
+      chapterTitle: `WEEK ${week} · DAY ${day} (${topicLabel})`,
+      unitNum: day,
+      pattern: `${subtitleLabel} · 패턴 ${firstNum}~${lastNum}`,
       units,
       sentences: units.flatMap((u) => u.sentences),
       koreanSentences: units.flatMap((u) => u.koreanSentences || []),

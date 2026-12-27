@@ -7,6 +7,8 @@ import {
   Calendar,
   CalendarCheck,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Headphones,
   Pause,
@@ -110,6 +112,7 @@ export default function AdminPage() {
   // Feedback form per assignment
   const [teacherComments, setTeacherComments] = useState<Record<string, string>>({});
   const [sendingFeedbackId, setSendingFeedbackId] = useState<string | null>(null);
+  const [expandedAnalysisIds, setExpandedAnalysisIds] = useState<Record<string, boolean>>({});
 
   // Progress note
   const [noteInput, setNoteInput] = useState('');
@@ -854,6 +857,37 @@ export default function AdminPage() {
                                     <Headphones className="h-3 w-3" />
                                     숙제 검사
                                   </button>
+                                  {(Boolean(hw.sentenceAnalyses?.length) ||
+                                    Boolean(hw.speakingQuiz) ||
+                                    hw.puzzleAccuracy !== undefined ||
+                                    Boolean(hw.aiComment)) && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedAnalysisIds((prev) => ({
+                                          ...prev,
+                                          [hw.id]: !prev[hw.id],
+                                        }))
+                                      }
+                                      className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-semibold transition ${
+                                        expandedAnalysisIds[hw.id]
+                                          ? 'border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                          : 'bg-slate-900 text-white hover:bg-slate-800'
+                                      }`}
+                                    >
+                                      {expandedAnalysisIds[hw.id] ? (
+                                        <>
+                                          분석지 접기
+                                          <ChevronUp className="h-3 w-3" />
+                                        </>
+                                      ) : (
+                                        <>
+                                          분석지 보기
+                                          <ChevronDown className="h-3 w-3" />
+                                        </>
+                                      )}
+                                    </button>
+                                  )}
               </div>
               </div>
 
@@ -879,7 +913,7 @@ export default function AdminPage() {
               </div>
               </div>
 
-                            {hw.sentenceAnalyses && hw.sentenceAnalyses.length > 0 && (() => {
+                            {expandedAnalysisIds[hw.id] && hw.sentenceAnalyses && hw.sentenceAnalyses.length > 0 && (() => {
                               const list = hw.sentenceAnalyses;
                               const count = list.length;
                               const avg = (vals: number[]) => Math.round(vals.reduce((a, b) => a + b, 0) / count);
@@ -936,9 +970,11 @@ export default function AdminPage() {
                               );
                             })()}
 
-                            <MissionComprehensiveReport assignment={hw} compact />
+                            {expandedAnalysisIds[hw.id] && (
+                              <MissionComprehensiveReport assignment={hw} compact />
+                            )}
 
-                            {hw.aiComment && (
+                            {expandedAnalysisIds[hw.id] && hw.aiComment && (
                               <div className="rounded-xl border border-[#18c2bd]/30 bg-[#e6faf9]/50 p-3.5 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
                                 <div className="flex items-center gap-1 font-semibold text-[#0b7a76] mb-1">
                                   <Sparkles className="h-3.5 w-3.5" />
