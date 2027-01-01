@@ -8,6 +8,7 @@ let firestoreSynced = false;
 
 const DATA_DIR = path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'chatterbox-junior-db.json');
+const AUDIO_DIR = path.join(DATA_DIR, 'audio');
 
 export function getKstTodayString(offsetDays = 0): string {
   const now = new Date();
@@ -393,53 +394,160 @@ export function readDb(): AppDatabase {
 let pendingFirestoreWrite: Promise<void> | null = null;
 
 function prepareForFirestore(db: AppDatabase): AppDatabase {
-  const raw = JSON.stringify(db);
-  if (raw.length <= 850_000) return db;
-
-  // Clone and trim older audioDataUrls first so Firestore's 1MB doc limit is never exceeded
-  const cloned = JSON.parse(raw) as AppDatabase;
-  const latestIdByStudent = new Map<string, string>();
-  const sorted = [...cloned.assignments].sort((a, b) => b.date.localeCompare(a.date));
-  for (const a of sorted) {
-    if (!latestIdByStudent.has(a.studentId) && a.sentenceAnalyses?.some((s) => s.audioDataUrl)) {
-      latestIdByStudent.set(a.studentId, a.id);
-    }
-  }
-
-  for (const a of cloned.assignments) {
+  // Audio clips are stored separately per student (latest assignment only) in chatterbox_junior_audio,
+  // so strip audioDataUrl from the main state document to keep it fast and well under 1MB.
+  const cloned = JSON.parse(JSON.stringify(db)) as AppDatabase;
+  for (const a of cloned.assignments || []) {
     if (!a.sentenceAnalyses) continue;
-    const isLatest = latestIdByStudent.get(a.studentId) === a.id;
-    if (!isLatest) {
-      for (const s of a.sentenceAnalyses) {
+    for (const s of a.sentenceAnalyses) {
+      if (s.audioDataUrl) {
         delete s.audioDataUrl;
       }
     }
   }
+  return cloned;
+}
 
-  if (JSON.stringify(cloned).length <= 850_000) return cloned;
+/**
+ * Stores ALL sentence audio clips for a student's LATEST submitted assignment only.
+ * Overwrites (and removes any extra chunks from) previous submissions so storage stays
+ * tiny (~0.3MB/student) and well within the free Firestore 1GB tier.
+ */
+export async function saveLatestStudentAudio(
+  studentId: string,
+  assignmentId: string,
+  clips: Record<string, string>,
+): Promise<void> {
+  const entries = Object.entries(clips).filter(([, v]) => Boolean(v));
+  if (entries.length === 0) return;
 
-  // Still over 850KB: keep at most 3 audio samples on the latest assignment per student
-  for (const a of cloned.assignments) {
-    if (!a.sentenceAnalyses) continue;
-    let kept = 0;
-    for (const s of a.sentenceAnalyses) {
-      if (s.audioDataUrl) {
-        if (kept < 3) kept++;
-        else delete s.audioDataUrl;
+  const updatedAt = new Date().toISOString();
+
+  // 1) Local file fallback (overwrites previous file for this student)
+  try {
+    if (!fs.existsSync(AUDIO_DIR)) {
+      fs.mkdirSync(AUDIO_DIR, { recursive: true });
+    }
+    const safeFile = path.join(AUDIO_DIR, `${studentId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
+    fs.writeFileSync(
+      safeFile,
+      JSON.stringify({ assignmentId, updatedAt, clips: Object.fromEntries(entries) }),
+      'utf-8',
+    );
+  } catch {}
+
+  // 2) Firestore dedicated audio collection (chunked under 700KB per doc, overwrites previous assignment)
+  const fsDb = getFirestoreDb();
+  if (!fsDb) return;
+
+  const MAX_CHUNK_BYTES = 700_000;
+  const chunks: Record<string, string>[] = [];
+  let currentChunk: Record<string, string> = {};
+  let currentBytes = 0;
+
+  for (const [senId, dataUrl] of entries) {
+    const itemBytes = senId.length + dataUrl.length + 16;
+    if (currentBytes > 0 && currentBytes + itemBytes > MAX_CHUNK_BYTES) {
+      chunks.push(currentChunk);
+      currentChunk = {};
+      currentBytes = 0;
+    }
+    currentChunk[senId] = dataUrl;
+    currentBytes += itemBytes;
+  }
+  if (Object.keys(currentChunk).length > 0) {
+    chunks.push(currentChunk);
+  }
+
+  const col = fsDb.collection('chatterbox_junior_audio');
+  const metaDocId = `student_${studentId}_meta`;
+
+  try {
+    const prevSnap = await col.doc(metaDocId).get();
+    const prevChunkCount = prevSnap.exists
+      ? Number((prevSnap.data() as { chunkCount?: number })?.chunkCount || 0)
+      : 0;
+
+    // Write new chunks
+    await Promise.all(
+      chunks.map((chunkClips, idx) =>
+        col.doc(`student_${studentId}_c${idx}`).set({
+          studentId,
+          assignmentId,
+          chunkIndex: idx,
+          clips: chunkClips,
+          updatedAt,
+        }),
+      ),
+    );
+
+    // Update meta doc
+    await col.doc(metaDocId).set({
+      studentId,
+      assignmentId,
+      chunkCount: chunks.length,
+      clipCount: entries.length,
+      updatedAt,
+    });
+
+    // Delete any leftover stale chunks if previous submission had more chunks
+    if (prevChunkCount > chunks.length) {
+      const deletes: Promise<unknown>[] = [];
+      for (let i = chunks.length; i < prevChunkCount; i++) {
+        deletes.push(col.doc(`student_${studentId}_c${i}`).delete().catch(() => {}));
+      }
+      await Promise.all(deletes);
+    }
+  } catch {}
+}
+
+export async function loadLatestStudentAudio(
+  studentId: string,
+  assignmentId: string,
+): Promise<Record<string, string>> {
+  const fsDb = getFirestoreDb();
+  if (fsDb) {
+    try {
+      const col = fsDb.collection('chatterbox_junior_audio');
+      const metaSnap = await col.doc(`student_${studentId}_meta`).get();
+      if (metaSnap.exists) {
+        const meta = metaSnap.data() as { assignmentId?: string; chunkCount?: number };
+        if (meta.assignmentId === assignmentId && (meta.chunkCount ?? 0) > 0) {
+          const chunkCount = meta.chunkCount || 0;
+          const snaps = await Promise.all(
+            Array.from({ length: chunkCount }, (_, i) =>
+              col.doc(`student_${studentId}_c${i}`).get(),
+            ),
+          );
+          const merged: Record<string, string> = {};
+          for (const s of snaps) {
+            if (s.exists) {
+              const data = s.data() as { clips?: Record<string, string> };
+              if (data.clips) Object.assign(merged, data.clips);
+            }
+          }
+          return merged;
+        }
+        return {};
+      }
+    } catch {}
+  }
+
+  // Local file fallback
+  try {
+    const safeFile = path.join(AUDIO_DIR, `${studentId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
+    if (fs.existsSync(safeFile)) {
+      const parsed = JSON.parse(fs.readFileSync(safeFile, 'utf-8')) as {
+        assignmentId?: string;
+        clips?: Record<string, string>;
+      };
+      if (parsed.assignmentId === assignmentId && parsed.clips) {
+        return parsed.clips;
       }
     }
-  }
+  } catch {}
 
-  if (JSON.stringify(cloned).length <= 850_000) return cloned;
-
-  // Final safety net: strip remaining audioDataUrl so core progress ALWAYS persists
-  for (const a of cloned.assignments) {
-    if (!a.sentenceAnalyses) continue;
-    for (const s of a.sentenceAnalyses) {
-      delete s.audioDataUrl;
-    }
-  }
-  return cloned;
+  return {};
 }
 
 export async function readDbAsync(): Promise<AppDatabase> {

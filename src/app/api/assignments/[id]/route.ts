@@ -4,6 +4,7 @@ import {
   computeUpdatedAssignmentStats,
   getMonthKey,
   readDbAsync,
+  saveLatestStudentAudio,
   syncMonthCoupons,
   translateEnToKo,
   writeDb,
@@ -102,8 +103,21 @@ export async function PATCH(
     }
     assignment.shadowingDone = true;
     if (body.sentenceAnalyses && body.sentenceAnalyses.length > 0) {
-      assignment.sentenceAnalyses = body.sentenceAnalyses;
-      const stats = computeUpdatedAssignmentStats(assignment, body.sentenceAnalyses);
+      const audioClips: Record<string, string> = {};
+      const strippedAnalyses: SentenceAnalysis[] = body.sentenceAnalyses.map((sa) => {
+        if (sa.audioDataUrl) {
+          audioClips[sa.sentenceId] = sa.audioDataUrl;
+        }
+        const rest = { ...sa };
+        delete rest.audioDataUrl;
+        return rest;
+      });
+      if (Object.keys(audioClips).length > 0) {
+        await saveLatestStudentAudio(assignment.studentId, assignment.id, audioClips);
+      }
+
+      assignment.sentenceAnalyses = strippedAnalyses;
+      const stats = computeUpdatedAssignmentStats(assignment, strippedAnalyses);
       assignment.overallAccuracy = stats.overallAccuracy;
       assignment.overallFluency = stats.overallFluency;
       assignment.overallAccent = stats.overallAccent;
@@ -114,7 +128,7 @@ export async function PATCH(
         student?.name || '학생',
         stats.overallAccuracy,
         stats.overallFluency,
-        body.sentenceAnalyses,
+        strippedAnalyses,
         stats.overallAccent,
         stats.overallConfidence,
       );
@@ -139,8 +153,21 @@ export async function PATCH(
     assignment.completedRounds = nextRounds;
 
     if (body.sentenceAnalyses && body.sentenceAnalyses.length > 0) {
-      assignment.sentenceAnalyses = body.sentenceAnalyses;
-      const stats = computeUpdatedAssignmentStats(assignment, body.sentenceAnalyses);
+      const audioClips: Record<string, string> = {};
+      const strippedAnalyses: SentenceAnalysis[] = body.sentenceAnalyses.map((sa) => {
+        if (sa.audioDataUrl) {
+          audioClips[sa.sentenceId] = sa.audioDataUrl;
+        }
+        const rest = { ...sa };
+        delete rest.audioDataUrl;
+        return rest;
+      });
+      if (Object.keys(audioClips).length > 0) {
+        await saveLatestStudentAudio(assignment.studentId, assignment.id, audioClips);
+      }
+
+      assignment.sentenceAnalyses = strippedAnalyses;
+      const stats = computeUpdatedAssignmentStats(assignment, strippedAnalyses);
       assignment.overallAccuracy = stats.overallAccuracy;
       assignment.overallFluency = stats.overallFluency;
       assignment.overallAccent = stats.overallAccent;
@@ -151,7 +178,7 @@ export async function PATCH(
         student?.name || '학생',
         stats.overallAccuracy,
         stats.overallFluency,
-        body.sentenceAnalyses,
+        strippedAnalyses,
         stats.overallAccent,
         stats.overallConfidence,
       );

@@ -120,6 +120,7 @@ export default function AdminPage() {
 
   // Homework inspection modal
   const [inspectHw, setInspectHw] = useState<Assignment | null>(null);
+  const [inspectAudioLoading, setInspectAudioLoading] = useState(false);
   const [inspectPlaying, setInspectPlaying] = useState(false);
   const [inspectSpeed, setInspectSpeed] = useState<1 | 1.75>(1);
   const [inspectIdx, setInspectIdx] = useState(0);
@@ -400,6 +401,48 @@ export default function AdminPage() {
     }
   };
 
+  const openInspectModal = async (hw: Assignment) => {
+    stopInspectPlayback();
+    setInspectIdx(0);
+    setInspectSpeed(1);
+    setInspectHw(hw);
+    setInspectAudioLoading(true);
+    try {
+      const res = await fetch(`/api/assignments/${hw.id}/audio`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as { clips?: Record<string, string> };
+        const clips = data.clips || {};
+        if (Object.keys(clips).length > 0) {
+          setInspectHw((prev) => {
+            if (!prev || prev.id !== hw.id) return prev;
+            const mergedAnalyses = prev.sentences.map((s, idx) => {
+              const existing =
+                prev.sentenceAnalyses?.find((a) => a.sentenceId === s.id) ||
+                prev.sentenceAnalyses?.[idx];
+              return {
+                sentenceId: s.id,
+                english: s.english,
+                korean: s.korean,
+                accuracy: existing?.accuracy ?? 86,
+                fluency: existing?.fluency ?? 84,
+                accent: existing?.accent,
+                confidence: existing?.confidence,
+                wellDone: existing?.wellDone,
+                toImprove: existing?.toImprove,
+                recorded: Boolean(clips[s.id] || existing?.recorded),
+                spokenTranscript: existing?.spokenTranscript,
+                audioDataUrl: clips[s.id] || existing?.audioDataUrl,
+              };
+            });
+            return { ...prev, sentenceAnalyses: mergedAnalyses };
+          });
+        }
+      }
+    } finally {
+      setInspectAudioLoading(false);
+    }
+  };
+
   const playInspectSentence = (hw: Assignment, idx: number, speed: 1 | 1.75) => {
     if (idx >= hw.sentences.length) {
       setInspectPlaying(false);
@@ -407,7 +450,9 @@ export default function AdminPage() {
       return;
     }
     setInspectIdx(idx);
-    const analysis = hw.sentenceAnalyses?.[idx];
+    const sen = hw.sentences[idx];
+    const analysis =
+      hw.sentenceAnalyses?.find((a) => a.sentenceId === sen.id) || hw.sentenceAnalyses?.[idx];
     if (analysis?.audioDataUrl) {
       const audio = new Audio(analysis.audioDataUrl);
       audio.playbackRate = speed;
@@ -843,12 +888,7 @@ export default function AdminPage() {
                                   <h4 className="font-bold text-slate-900">{hw.title}</h4>
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      stopInspectPlayback();
-                                      setInspectIdx(0);
-                                      setInspectSpeed(1);
-                                      setInspectHw(hw);
-                                    }}
+                                    onClick={() => openInspectModal(hw)}
                                     className="inline-flex items-center gap-1 rounded-full border border-[#18c2bd] bg-[#e6faf9] px-3 py-0.5 text-[11px] font-semibold text-[#0b7a76] transition hover:bg-[#18c2bd] hover:text-white"
                                   >
                                     <Headphones className="h-3 w-3" />
@@ -1320,9 +1360,16 @@ export default function AdminPage() {
                         : '재생 일시 정지됨'}
               </div>
                     <div className="text-[11px] text-slate-400">
-                      {inspectHw.sentenceAnalyses?.some((a) => a.audioDataUrl)
-                        ? '학생 녹음 음성 재생'
-                        : '녹음 파일 없음 (원문 대조 음성)'}
+                      {inspectAudioLoading
+                        ? '학생 녹음 파일 불러오는 중...'
+                        : (() => {
+                            const recCount =
+                              inspectHw.sentenceAnalyses?.filter((a) => Boolean(a.audioDataUrl))
+                                .length ?? 0;
+                            return recCount > 0
+                              ? `학생 실제 녹음 재생 (${recCount}/${inspectHw.sentences.length}문장)`
+                              : '이전 과제 녹음 자동 정리됨 (원문 대조 음성)';
+                          })()}
               </div>
               </div>
               </div>
