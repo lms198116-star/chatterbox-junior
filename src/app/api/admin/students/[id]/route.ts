@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { generateAiShadowingComment, getKstTodayString, getMergedMissionDays, readDbAsync, translateEnToKo, writeDb, writeDbAsync } from '@/lib/db';
+import {
+  generateAiShadowingComment,
+  getKstTodayString,
+  getMergedMissionDays,
+  getStudentDailyProgressMap,
+  readDbAsync,
+  translateEnToKo,
+  writeDb,
+  writeDbAsync,
+} from '@/lib/db';
 import type { Assignment, ProgressNote, SentenceItem } from '@/lib/types';
 
 async function parseSentencesInput(raw: string): Promise<SentenceItem[]> {
@@ -60,6 +69,12 @@ export async function GET(
     .filter((a) => a.studentId === student.id)
     .sort((a, b) => b.date.localeCompare(a.date));
   const missionDays = getMergedMissionDays(db, student.id);
+  const dailyProgress = getStudentDailyProgressMap(db, student.id);
+  const freePassCount = db.freePasses?.[student.id] || 0;
+  const freePassUsedDays = db.freePassUsedDays?.[student.id] || [];
+  const openedRandomBoxes = (db.openedRandomBoxes || [])
+    .filter((b) => b.studentId === student.id)
+    .sort((a, b) => b.openedAt.localeCompare(a.openedAt));
   const coupons = db.coupons
     .filter((c) => c.studentId === student.id)
     .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
@@ -84,6 +99,10 @@ export async function GET(
       : null,
     assignments,
     missionDays,
+    dailyProgress,
+    freePassCount,
+    freePassUsedDays,
+    openedRandomBoxes,
     coupons,
     progressNotes,
     freeTalkReports,

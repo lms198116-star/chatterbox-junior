@@ -15,7 +15,14 @@ import { Navbar } from './Navbar';
 import { MissionCalendarModal } from './MissionCalendarModal';
 import { ScheduleNotificationBanner } from './ScheduleNotificationBanner';
 import { ClassNotesViewer } from './ClassNotesViewer';
-import type { Assignment, ProgressNote, RewardCoupon, SessionUser } from '@/lib/types';
+import type {
+  Assignment,
+  DailyMissionProgress,
+  ProgressNote,
+  RandomBoxRecord,
+  RewardCoupon,
+  SessionUser,
+} from '@/lib/types';
 
 interface StudentDashboardProps {
   user: SessionUser | null;
@@ -24,18 +31,31 @@ interface StudentDashboardProps {
   missionDays: string[];
   coupons: RewardCoupon[];
   notes: ProgressNote[];
+  freePassCount?: number;
+  freePassUsedDays?: string[];
+  openedRandomBoxes?: RandomBoxRecord[];
+  dailyProgress?: Record<string, DailyMissionProgress>;
 }
 
 export function StudentDashboard({
   user,
   today,
   todayAssignment,
-  missionDays,
-  coupons,
+  missionDays: initialMissionDays,
+  coupons: initialCoupons,
   notes,
+  freePassCount: initialFreePassCount = 0,
+  freePassUsedDays: initialFreePassUsedDays = [],
+  openedRandomBoxes: initialOpenedRandomBoxes = [],
+  dailyProgress = {},
 }: StudentDashboardProps) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [talkOpen, setTalkOpen] = useState(false);
+  const [missionDays, setMissionDays] = useState<string[]>(initialMissionDays);
+  const [coupons, setCoupons] = useState<RewardCoupon[]>(initialCoupons);
+  const [freePassCount, setFreePassCount] = useState<number>(initialFreePassCount);
+  const [freePassUsedDays, setFreePassUsedDays] = useState<string[]>(initialFreePassUsedDays);
+  const [openedRandomBoxes, setOpenedRandomBoxes] = useState<RandomBoxRecord[]>(initialOpenedRandomBoxes);
 
   const monthKey = today.slice(0, 7);
   const monthDaysCount = new Set(missionDays.filter((d) => d.startsWith(monthKey))).size;
@@ -215,6 +235,19 @@ export function StudentDashboard({
         missionDays={missionDays}
         coupons={coupons}
         initialMonthKey={monthKey}
+        today={today}
+        freePassCount={freePassCount}
+        freePassUsedDays={freePassUsedDays}
+        openedRandomBoxes={openedRandomBoxes}
+        dailyProgress={dailyProgress}
+        interactive={Boolean(user)}
+        onRewardsUpdated={(payload) => {
+          if (payload.missionDays) setMissionDays(payload.missionDays);
+          if (payload.coupons) setCoupons(payload.coupons);
+          if (typeof payload.freePassCount === 'number') setFreePassCount(payload.freePassCount);
+          if (payload.freePassUsedDays) setFreePassUsedDays(payload.freePassUsedDays);
+          if (payload.openedRandomBoxes) setOpenedRandomBoxes(payload.openedRandomBoxes);
+        }}
       />
 
       {/* 톡톡 Modal */}

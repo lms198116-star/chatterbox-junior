@@ -33,8 +33,10 @@ import { LessonCoachPanel } from '@/components/LessonCoachPanel';
 import { MissionComprehensiveReport } from '@/components/MissionReportVisuals';
 import type {
   Assignment,
+  DailyMissionProgress,
   FreeTalkReport,
   ProgressNote,
+  RandomBoxRecord,
   RewardCoupon,
   SessionUser,
 } from '@/lib/types';
@@ -62,6 +64,10 @@ interface StudentDetailResponse {
   parent: { id: string; username: string; name: string } | null;
   assignments: Assignment[];
   missionDays: string[];
+  dailyProgress?: Record<string, DailyMissionProgress>;
+  freePassCount?: number;
+  freePassUsedDays?: string[];
+  openedRandomBoxes?: RandomBoxRecord[];
   coupons: RewardCoupon[];
   progressNotes: ProgressNote[];
   freeTalkReports?: FreeTalkReport[];
@@ -1290,6 +1296,12 @@ export default function AdminPage() {
           missionDays={detail.missionDays}
           coupons={detail.coupons}
           initialMonthKey={detail.today.slice(0, 7)}
+          today={detail.today}
+          freePassCount={detail.freePassCount || 0}
+          freePassUsedDays={detail.freePassUsedDays || []}
+          openedRandomBoxes={detail.openedRandomBoxes || []}
+          dailyProgress={detail.dailyProgress || {}}
+          interactive={false}
         />
       )}
 

@@ -102,12 +102,31 @@ export interface RewardCoupon {
   id: string;
   studentId: string;
   tier: RewardTier;
-  discountPercent: 5 | 10 | 20;
+  discountPercent: 5 | 10 | 15 | 20 | 30 | 40 | 50 | 100;
   title: string;
   code: string;
   monthKey: string; // YYYY-MM
   issuedAt: string;
   used: boolean;
+}
+
+export interface RandomBoxRecord {
+  id: string;
+  studentId: string;
+  monthKey: string; // YYYY-MM
+  tier: RewardTier;
+  rewardType: 'free_pass' | 'tuition_discount';
+  value: number; // free pass count (1~5) OR discount percent (10/20/30/40/50/100)
+  label: string;
+  openedAt: string;
+}
+
+export interface DailyMissionProgress {
+  date: string; // YYYY-MM-DD
+  percent: number; // 0 ~ 100
+  shadowingDone: boolean;
+  puzzleDone: boolean;
+  quizDone: boolean;
 }
 
 export interface ProgressNote {
@@ -232,6 +251,12 @@ export interface AppDatabase {
   classNotes?: ClassNote[];
   studentCurriculum?: Record<string, StudentCurriculumProgress>;
   pushSubscriptions?: PushSubscriptionRecord[];
+  /** studentId -> remaining homework free pass count */
+  freePasses?: Record<string, number>;
+  /** studentId -> array of YYYY-MM-DD dates marked complete via free pass */
+  freePassUsedDays?: Record<string, string[]>;
+  /** Opened 10/20/30-day random boxes */
+  openedRandomBoxes?: RandomBoxRecord[];
 }
 
 export interface SessionUser {

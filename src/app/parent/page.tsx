@@ -21,7 +21,14 @@ import { ShadowingScheduleModal } from '@/components/ShadowingScheduleModal';
 import { ScheduleNotificationBanner } from '@/components/ScheduleNotificationBanner';
 import { ClassNotesViewer } from '@/components/ClassNotesViewer';
 import { MissionComprehensiveReport } from '@/components/MissionReportVisuals';
-import type { Assignment, FreeTalkReport, RewardCoupon, SessionUser } from '@/lib/types';
+import type {
+  Assignment,
+  DailyMissionProgress,
+  FreeTalkReport,
+  RandomBoxRecord,
+  RewardCoupon,
+  SessionUser,
+} from '@/lib/types';
 
 interface ParentReportsResponse {
   parent: SessionUser;
@@ -41,6 +48,10 @@ interface ParentReportsResponse {
   sentReports: Assignment[];
   freeTalkReports?: FreeTalkReport[];
   missionDays?: string[];
+  dailyProgress?: Record<string, DailyMissionProgress>;
+  freePassCount?: number;
+  freePassUsedDays?: string[];
+  openedRandomBoxes?: RandomBoxRecord[];
   monthDaysCount: number;
   coupons: RewardCoupon[];
 }
@@ -676,6 +687,12 @@ export default function ParentPage() {
         missionDays={data.missionDays || []}
         coupons={coupons}
         initialMonthKey={today.slice(0, 7)}
+        today={today}
+        freePassCount={data.freePassCount || 0}
+        freePassUsedDays={data.freePassUsedDays || []}
+        openedRandomBoxes={data.openedRandomBoxes || []}
+        dailyProgress={data.dailyProgress || {}}
+        interactive={false}
       />
 
       <ShadowingScheduleModal

@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { getKstTodayString, getMergedMissionDays, getMonthKey, readDbAsync } from '@/lib/db';
+import {
+  getKstTodayString,
+  getMergedMissionDays,
+  getMonthKey,
+  getStudentDailyProgressMap,
+  readDbAsync,
+} from '@/lib/db';
 
 export async function GET() {
   const user = await getSessionUser();
@@ -27,6 +33,12 @@ export async function GET() {
   const todayAssignment = allStudentAssignments.find((a) => a.date === today) || null;
   const sentReports = allStudentAssignments.filter((a) => a.parentFeedbackSent);
   const missionDays = getMergedMissionDays(db, student.id);
+  const dailyProgress = getStudentDailyProgressMap(db, student.id);
+  const freePassCount = db.freePasses?.[student.id] || 0;
+  const freePassUsedDays = db.freePassUsedDays?.[student.id] || [];
+  const openedRandomBoxes = (db.openedRandomBoxes || [])
+    .filter((b) => b.studentId === student.id)
+    .sort((a, b) => b.openedAt.localeCompare(a.openedAt));
   const monthDaysCount = new Set(missionDays.filter((d) => d.startsWith(monthKey))).size;
   const coupons = db.coupons
     .filter((c) => c.studentId === student.id)
@@ -59,6 +71,10 @@ export async function GET() {
     sentReports,
     freeTalkReports,
     missionDays,
+    dailyProgress,
+    freePassCount,
+    freePassUsedDays,
+    openedRandomBoxes,
     monthDaysCount,
     coupons,
   });

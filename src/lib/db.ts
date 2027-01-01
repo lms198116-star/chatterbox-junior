@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import type { AppDatabase, Assignment, RewardCoupon, RewardTier, SentenceAnalysis } from './types';
+import type { AppDatabase, Assignment, DailyMissionProgress, RewardCoupon, RewardTier, SentenceAnalysis } from './types';
 import { getFirestoreDb } from './firebase-admin';
 
 let memoryDb: AppDatabase | null = null;
@@ -636,40 +636,122 @@ export function generateAiShadowingComment(
 
 export function getMergedMissionDays(db: AppDatabase, studentId: string): string[] {
   const fromRecord = db.missionDays?.[studentId] || [];
+  const fromFreePass = db.freePassUsedDays?.[studentId] || [];
   const fromCompletedAssignments = (db.assignments || [])
     .filter((a) => a.studentId === studentId && (a.status === 'completed' || a.quizCompleted))
     .map((a) => a.date);
-  return Array.from(new Set([...fromRecord, ...fromCompletedAssignments])).sort();
+  return Array.from(new Set([...fromRecord, ...fromFreePass, ...fromCompletedAssignments])).sort();
 }
 
-export function syncMonthCoupons(db: AppDatabase, studentId: string, monthKey: string): RewardCoupon[] {
-  const days = getMergedMissionDays(db, studentId).filter((d) => d.startsWith(monthKey));
-  const uniqueDaysCount = new Set(days).size;
-  const newlyIssued: RewardCoupon[] = [];
+export function getStudentDailyProgressMap(
+  db: AppDatabase,
+  studentId: string,
+): Record<string, DailyMissionProgress> {
+  const map: Record<string, DailyMissionProgress> = {};
+  const studentAssignments = (db.assignments || []).filter((a) => a.studentId === studentId);
 
-  for (const r of REWARD_TIERS) {
-    if (uniqueDaysCount >= r.tier) {
-      const exists = db.coupons.some(
-        (c) => c.studentId === studentId && c.monthKey === monthKey && c.tier === r.tier,
-      );
-      if (!exists) {
-        const coupon: RewardCoupon = {
-          id: `cpn-${studentId}-${monthKey}-${r.tier}-${Date.now()}`,
-          studentId,
-          tier: r.tier,
-          discountPercent: r.discountPercent,
-          title: `${r.tier}일 완성 ${r.discountPercent}% 수강료 할인권`,
-          code: `CBJ-${r.tier}D-${r.discountPercent}PCT-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-          monthKey,
-          issuedAt: new Date().toISOString(),
-          used: false,
-        };
-        db.coupons.push(coupon);
-        newlyIssued.push(coupon);
+  for (const a of studentAssignments) {
+    const isCompleted = a.status === 'completed' || Boolean(a.quizCompleted);
+    const shadowingDone = isCompleted || a.completedRounds >= (a.targetRounds || 1);
+    const puzzleDone = isCompleted || (a.puzzleCompletedRounds || 0) >= 1;
+    const quizDone = isCompleted || Boolean(a.quizCompleted);
+
+    let percent = 0;
+    if (isCompleted) {
+      percent = 100;
+    } else {
+      let shadowPts = 0;
+      if (shadowingDone) {
+        shadowPts = 34;
+      } else if (a.sentenceAnalyses && a.sentenceAnalyses.length > 0 && a.sentences.length > 0) {
+        shadowPts = Math.min(
+          33,
+          Math.round((a.sentenceAnalyses.length / a.sentences.length) * 34),
+        );
+      } else if (a.status === 'in_progress' || a.startedAt) {
+        shadowPts = 5;
       }
+      const puzzlePts = puzzleDone ? 33 : 0;
+      const quizPts = quizDone ? 33 : 0;
+      percent = Math.min(99, shadowPts + puzzlePts + quizPts);
+    }
+
+    const existing = map[a.date];
+    if (!existing || percent >= existing.percent) {
+      map[a.date] = {
+        date: a.date,
+        percent,
+        shadowingDone,
+        puzzleDone,
+        quizDone,
+      };
     }
   }
-  return newlyIssued;
+
+  return map;
+}
+
+/**
+ * Weighted random draw for 10/20/30-day milestone random boxes (server-side only).
+ * Probabilities are intentionally never exposed to the client.
+ */
+export function rollRandomBoxReward(tier: RewardTier): {
+  rewardType: 'free_pass' | 'tuition_discount';
+  value: number;
+  label: string;
+} {
+  const r = Math.random() * 100;
+
+  if (tier === 10) {
+    // 1개: 70%, 2개: 20%, 3개: 10%
+    const count = r < 70 ? 1 : r < 90 ? 2 : 3;
+    return {
+      rewardType: 'free_pass',
+      value: count,
+      label: `숙제 프리패스권 ${count}개`,
+    };
+  }
+
+  if (tier === 20) {
+    // 2개: 90%, 3개: 6%, 4개: 3%, 5개: 1%
+    const count = r < 90 ? 2 : r < 96 ? 3 : r < 99 ? 4 : 5;
+    return {
+      rewardType: 'free_pass',
+      value: count,
+      label: `숙제 프리패스권 ${count}개`,
+    };
+  }
+
+  // tier === 30: 10% (50%), 20% (40%), 30% (4%), 40% (3%), 50% (2%), 100% (1%) -> total 100%
+  const pct =
+    r < 50
+      ? 10
+      : r < 90
+        ? 20
+        : r < 94
+          ? 30
+          : r < 97
+            ? 40
+            : r < 99
+              ? 50
+              : 100;
+  return {
+    rewardType: 'tuition_discount',
+    value: pct,
+    label: `수업료 ${pct}% 할인권`,
+  };
+}
+
+/**
+ * Legacy auto-coupon sync is now superseded by interactive Random Box opening
+ * (10일·20일 프리패스권 / 30일 수업료 할인권 랜덤박스).
+ */
+export function syncMonthCoupons(
+  _db: AppDatabase,
+  _studentId: string,
+  _monthKey: string,
+): RewardCoupon[] {
+  return [];
 }
 
 export function ensureTodayAssignmentForStudent(
