@@ -5,9 +5,9 @@ import {
   getKstTodayString,
   getMergedMissionDays,
   getStudentDailyProgressMap,
+  pickWeakSentencesForReview,
   readDbAsync,
   translateEnToKo,
-  writeDb,
   writeDbAsync,
 } from '@/lib/db';
 import type { Assignment, ProgressNote, SentenceItem } from '@/lib/types';
@@ -158,6 +158,28 @@ export async function POST(
     if (sentences.length === 0) {
       return NextResponse.json({ error: '최소 1개 이상의 문장을 입력해 주세요.' }, { status: 400 });
     }
+
+    // Automatically mix in up to 4 random focus-practice (weak) sentences within the daily cap (50 / 60)
+    const dailyCap = sentences.length > 50 ? 60 : 50;
+    const reviewPool = pickWeakSentencesForReview(
+      db,
+      studentId,
+      sentences.map((s) => s.english),
+      4,
+      sentences.length + 1,
+    );
+    if (reviewPool.length > 0) {
+      const room = dailyCap - sentences.length;
+      if (room > 0) {
+        sentences.push(...reviewPool.slice(0, room));
+      } else if (sentences.length > 10) {
+        const swapCount = Math.min(3, reviewPool.length);
+        sentences.splice(sentences.length - swapCount, swapCount, ...reviewPool.slice(0, swapCount));
+      }
+      sentences.forEach((s, idx) => {
+        s.index = idx + 1;
+      });
+    }
     const month = parseInt(date.slice(5, 7), 10);
     const day = parseInt(date.slice(8, 10), 10);
     const title = (body.title || `${month}월 ${day}일 수업 쉐도잉 과제`).trim();
@@ -231,7 +253,7 @@ export async function POST(
     }
     report.sentToParent = true;
     report.sentToParentAt = new Date().toISOString();
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ report });
   }
 
@@ -248,7 +270,7 @@ export async function POST(
       createdAt: new Date().toISOString(),
     };
     db.progressNotes.push(note);
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ note });
   }
 
@@ -256,7 +278,7 @@ export async function POST(
     db.progressNotes = db.progressNotes.filter(
       (n) => !(n.id === body.noteId && n.studentId === studentId),
     );
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ ok: true });
   }
 
@@ -266,7 +288,7 @@ export async function POST(
       return NextResponse.json({ error: '쿠폰을 찾을 수 없습니다.' }, { status: 404 });
     }
     coupon.used = !coupon.used;
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ coupon });
   }
 
@@ -300,6 +322,6 @@ export async function DELETE(
   db.progressNotes = db.progressNotes.filter((n) => n.studentId !== studentId);
   delete db.missionDays[studentId];
 
-  writeDb(db);
+  await writeDbAsync(db);
   return NextResponse.json({ ok: true });
 }

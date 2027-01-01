@@ -113,7 +113,11 @@ export default function SpeakingQuizPage() {
         if (active && data.assignment) {
           const hw = data.assignment as Assignment;
           setAssignment(hw);
-          setQuestions(pickQuizSentences(hw.sentences, 10));
+          const reviewList = (data.reviewSentences as SentenceItem[] | undefined) || [];
+          const pickedReviews = pickQuizSentences(reviewList, 3);
+          const mainCount = Math.max(1, 10 - pickedReviews.length);
+          const mainPicked = pickQuizSentences(hw.sentences, mainCount);
+          setQuestions(pickQuizSentences([...mainPicked, ...pickedReviews], 10));
         }
       })
       .finally(() => {

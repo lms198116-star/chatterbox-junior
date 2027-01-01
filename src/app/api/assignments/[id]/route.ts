@@ -3,11 +3,12 @@ import { getSessionUser } from '@/lib/auth';
 import {
   computeUpdatedAssignmentStats,
   getMonthKey,
+  pickWeakSentencesForReview,
   readDbAsync,
   saveLatestStudentAudio,
   syncMonthCoupons,
   translateEnToKo,
-  writeDb,
+  updateStudentWeakSentences,
   writeDbAsync,
 } from '@/lib/db';
 import { generateGeminiShadowingComment } from '@/lib/ai-analysis';
@@ -49,10 +50,18 @@ export async function GET(
     }
   }
   if (updated) {
-    writeDb(db);
+    await writeDbAsync(db);
   }
 
-  return NextResponse.json({ assignment });
+  const reviewSentences = pickWeakSentencesForReview(
+    db,
+    assignment.studentId,
+    assignment.sentences.map((s) => s.english),
+    5,
+    assignment.sentences.length + 1,
+  );
+
+  return NextResponse.json({ assignment, reviewSentences });
 }
 
 export async function PATCH(
@@ -117,6 +126,18 @@ export async function PATCH(
       }
 
       assignment.sentenceAnalyses = strippedAnalyses;
+      const koMap = new Map(assignment.sentences.map((s) => [s.id, s.korean]));
+      updateStudentWeakSentences(
+        db,
+        assignment.studentId,
+        strippedAnalyses.map((sa) => ({
+          english: sa.english,
+          korean: sa.korean || koMap.get(sa.sentenceId) || '',
+          score: Math.round((sa.accuracy + sa.fluency) / 2),
+        })),
+        85,
+        90,
+      );
       const stats = computeUpdatedAssignmentStats(assignment, strippedAnalyses);
       assignment.overallAccuracy = stats.overallAccuracy;
       assignment.overallFluency = stats.overallFluency;
@@ -167,6 +188,18 @@ export async function PATCH(
       }
 
       assignment.sentenceAnalyses = strippedAnalyses;
+      const koMap = new Map(assignment.sentences.map((s) => [s.id, s.korean]));
+      updateStudentWeakSentences(
+        db,
+        assignment.studentId,
+        strippedAnalyses.map((sa) => ({
+          english: sa.english,
+          korean: sa.korean || koMap.get(sa.sentenceId) || '',
+          score: Math.round((sa.accuracy + sa.fluency) / 2),
+        })),
+        85,
+        90,
+      );
       const stats = computeUpdatedAssignmentStats(assignment, strippedAnalyses);
       assignment.overallAccuracy = stats.overallAccuracy;
       assignment.overallFluency = stats.overallFluency;
@@ -239,6 +272,18 @@ export async function PATCH(
     if (body.speakingQuiz) {
       assignment.speakingQuiz = body.speakingQuiz;
       assignment.quizCompleted = true;
+      updateStudentWeakSentences(
+        db,
+        assignment.studentId,
+        body.speakingQuiz.items.map((item) => ({
+          english: item.targetEnglish,
+          korean: item.korean,
+          score: item.score,
+          forceWeak: !item.passed,
+        })),
+        80,
+        90,
+      );
     }
 
     const nextRounds = Math.min(

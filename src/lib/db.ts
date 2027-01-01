@@ -1,6 +1,15 @@
 import fs from 'fs';
 import path from 'path';
-import type { AppDatabase, Assignment, DailyMissionProgress, RewardCoupon, RewardTier, SentenceAnalysis } from './types';
+import type {
+  AppDatabase,
+  Assignment,
+  DailyMissionProgress,
+  RewardCoupon,
+  RewardTier,
+  SentenceAnalysis,
+  SentenceItem,
+  WeakSentenceRecord,
+} from './types';
 import { getFirestoreDb } from './firebase-admin';
 
 let memoryDb: AppDatabase | null = null;
@@ -639,6 +648,104 @@ export function generateAiShadowingComment(
     : `오늘처럼 매일 큰 소리로 꾸준히 따라 말하면 영어 말하기 자신감이 빠르게 성장할 것입니다.`;
 
   return `${part1}${part2}${part3}${part4}`.trim();
+}
+
+export function normalizeSentenceKey(english: string): string {
+  return english
+    .trim()
+    .toLowerCase()
+    .replace(/^\d+[\.\)]\s*/, '')
+    .replace(/[^a-z0-9\s']/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Updates a student's personalized focus-practice (weak) sentence bank.
+ * - Scores below `weakThreshold` (or `forceWeak: true`) are added/updated.
+ * - Scores at or above `masterThreshold` graduate out of the weak bank.
+ */
+export function updateStudentWeakSentences(
+  db: AppDatabase,
+  studentId: string,
+  results: { english: string; korean?: string; score: number; forceWeak?: boolean }[],
+  weakThreshold = 85,
+  masterThreshold = 90,
+): void {
+  if (!db.weakSentences) db.weakSentences = {};
+  const existing = db.weakSentences[studentId] || [];
+  const byKey = new Map<string, WeakSentenceRecord>();
+
+  for (const item of existing) {
+    const key = normalizeSentenceKey(item.english);
+    if (key) byKey.set(key, item);
+  }
+
+  const nowIso = new Date().toISOString();
+
+  for (const res of results) {
+    const cleanEn = res.english.trim();
+    const key = normalizeSentenceKey(cleanEn);
+    if (!key) continue;
+
+    if (res.score >= masterThreshold && !res.forceWeak) {
+      // Mastered! Graduate out of weak bank
+      byKey.delete(key);
+    } else if (res.forceWeak || res.score < weakThreshold) {
+      const prev = byKey.get(key);
+      byKey.set(key, {
+        english: cleanEn,
+        korean: (res.korean || prev?.korean || '').trim(),
+        missCount: (prev?.missCount || 0) + 1,
+        lastScore: Math.round(res.score),
+        lastMissedAt: nowIso,
+      });
+    }
+  }
+
+  // Keep up to 40 most relevant weak sentences (most recent / lowest score first)
+  const updatedList = Array.from(byKey.values())
+    .sort((a, b) => b.lastMissedAt.localeCompare(a.lastMissedAt) || a.lastScore - b.lastScore)
+    .slice(0, 40);
+
+  db.weakSentences[studentId] = updatedList;
+}
+
+/**
+ * Randomly picks up to `count` focus-practice sentences for a student,
+ * excluding sentences already present in `existingEnglishList`.
+ */
+export function pickWeakSentencesForReview(
+  db: AppDatabase,
+  studentId: string,
+  existingEnglishList: string[],
+  count: number,
+  startIndex = 1,
+): SentenceItem[] {
+  const bank = db.weakSentences?.[studentId] || [];
+  if (bank.length === 0 || count <= 0) return [];
+
+  const existingKeys = new Set(existingEnglishList.map((e) => normalizeSentenceKey(e)));
+  const candidates = bank.filter((item) => {
+    const key = normalizeSentenceKey(item.english);
+    return key && !existingKeys.has(key);
+  });
+
+  if (candidates.length === 0) return [];
+
+  // Fisher-Yates shuffle for genuine random appearance
+  const shuffled = [...candidates];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  return shuffled.slice(0, Math.min(count, shuffled.length)).map((item, idx) => ({
+    id: `rev-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    index: startIndex + idx,
+    english: item.english,
+    korean: item.korean || item.english,
+    isReview: true,
+  }));
 }
 
 export function getMergedMissionDays(db: AppDatabase, studentId: string): string[] {

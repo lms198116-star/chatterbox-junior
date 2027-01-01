@@ -22,6 +22,8 @@ export interface SentenceItem {
   index: number;
   english: string;
   korean: string;
+  /** true when auto-mixed from the student's focus-practice (weak) sentence bank */
+  isReview?: boolean;
 }
 
 export interface SentenceAnalysis {
@@ -127,6 +129,14 @@ export interface DailyMissionProgress {
   shadowingDone: boolean;
   puzzleDone: boolean;
   quizDone: boolean;
+}
+
+export interface WeakSentenceRecord {
+  english: string;
+  korean: string;
+  missCount: number;
+  lastScore: number;
+  lastMissedAt: string; // ISO
 }
 
 export interface ProgressNote {
@@ -257,6 +267,8 @@ export interface AppDatabase {
   freePassUsedDays?: Record<string, string[]>;
   /** Opened 10/20/30-day random boxes */
   openedRandomBoxes?: RandomBoxRecord[];
+  /** studentId -> focus-practice (weak) sentences bank for smart review */
+  weakSentences?: Record<string, WeakSentenceRecord[]>;
 }
 
 export interface SessionUser {

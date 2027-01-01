@@ -120,7 +120,11 @@ export default function PuzzleGamePage() {
             }
           } catch {}
           if (!restored) {
-            setQueue(shuffleArray(hw.sentences).slice(0, 20));
+            const reviewList = (data.reviewSentences as SentenceItem[] | undefined) || [];
+            const pickedReviews = shuffleArray(reviewList).slice(0, 4);
+            const mainSlots = Math.max(1, 20 - pickedReviews.length);
+            const mainPicked = shuffleArray(hw.sentences).slice(0, mainSlots);
+            setQueue(shuffleArray([...mainPicked, ...pickedReviews]));
           }
         }
       })
