@@ -376,7 +376,9 @@ export function readDb(): AppDatabase {
         .then((snap) => {
           if (snap.exists) {
             memoryDb = snap.data() as AppDatabase;
+            firestoreSynced = true;
           } else {
+            firestoreSynced = true;
             fsDb.collection('chatterbox_junior').doc('state').set(loaded!).catch(() => {});
           }
         })
@@ -583,6 +585,11 @@ export async function writeDbAsync(db: AppDatabase): Promise<void> {
 
   const fsDb = getFirestoreDb();
   if (fsDb) {
+    // Safety guard: never overwrite Firestore with an unsynced local snapshot!
+    if (!firestoreSynced) {
+      console.warn('[db] Skipped Firestore write because Firestore has not synced yet.');
+      return;
+    }
     const safeDb = prepareForFirestore(db);
     const p = fsDb
       .collection('chatterbox_junior')
@@ -650,8 +657,14 @@ export function getStudentDailyProgressMap(
   const map: Record<string, DailyMissionProgress> = {};
   const studentAssignments = (db.assignments || []).filter((a) => a.studentId === studentId);
 
+  const mergedDoneSet = new Set(getMergedMissionDays(db, studentId));
+
   for (const a of studentAssignments) {
-    const isCompleted = a.status === 'completed' || Boolean(a.quizCompleted);
+    const isCompleted =
+      a.status === 'completed' ||
+      Boolean(a.quizCompleted) ||
+      Boolean(a.speakingQuiz) ||
+      mergedDoneSet.has(a.date);
     const shadowingDone = isCompleted || a.completedRounds >= (a.targetRounds || 1);
     const puzzleDone = isCompleted || (a.puzzleCompletedRounds || 0) >= 1;
     const quizDone = isCompleted || Boolean(a.quizCompleted);

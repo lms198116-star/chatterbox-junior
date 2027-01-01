@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { getKstTodayString, getMonthKey, readDb, writeDb } from '@/lib/db';
+import { getKstTodayString, getMergedMissionDays, getMonthKey, readDbAsync, writeDbAsync } from '@/lib/db';
 import type { UserAccount } from '@/lib/types';
 
 function canManageStudents(role: string): boolean {
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   }
 
   const q = (req.nextUrl.searchParams.get('q') || '').trim().toLowerCase();
-  const db = readDb();
+  const db = await readDbAsync();
   const today = getKstTodayString(0);
   const monthKey = getMonthKey(today);
 
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
       const todayAssignment = db.assignments.find(
         (a) => a.studentId === s.id && a.date === today,
       );
-      const monthDays = (db.missionDays[s.id] || []).filter((d) => d.startsWith(monthKey));
+      const monthDays = getMergedMissionDays(db, s.id).filter((d) => d.startsWith(monthKey));
       return {
         id: s.id,
         name: s.name,
@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const db = readDb();
+    const db = await readDbAsync();
     if (
       db.users.some(
         (u) =>
@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
 
     db.users.push(newStudent, newParent);
     db.missionDays[studentId] = [];
-    writeDb(db);
+    await writeDbAsync(db);
 
     return NextResponse.json(
       {

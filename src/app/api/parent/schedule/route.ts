@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { readDb, writeDb } from '@/lib/db';
+import { readDbAsync, writeDbAsync } from '@/lib/db';
 import type { ShadowingSchedule, WeekdayKey } from '@/lib/types';
 
 const VALID_DAYS: WeekdayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -15,7 +15,7 @@ export async function GET() {
     return NextResponse.json({ error: '학부모 계정으로 로그인해 주세요.' }, { status: 403 });
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const schedule: ShadowingSchedule = db.shadowingSchedules?.[user.studentId] || {
     studentId: user.studentId,
     days: {},
@@ -60,7 +60,7 @@ export async function PUT(request: Request) {
     }
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   if (!db.shadowingSchedules) {
     db.shadowingSchedules = {};
   }
@@ -72,7 +72,7 @@ export async function PUT(request: Request) {
   };
 
   db.shadowingSchedules[user.studentId] = schedule;
-  writeDb(db);
+  await writeDbAsync(db);
 
   return NextResponse.json({ schedule });
 }

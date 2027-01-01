@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { readDb, writeDb } from '@/lib/db';
+import { readDbAsync, writeDbAsync } from '@/lib/db';
 import type { UserAccount } from '@/lib/types';
 
 export async function GET() {
@@ -9,7 +9,7 @@ export async function GET() {
     return NextResponse.json({ error: '슈퍼 관리자 권한이 필요합니다.' }, { status: 403 });
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const academies = db.users
     .filter((u) => u.role === 'academy')
     .map((a) => {
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const db = readDb();
+    const db = await readDbAsync();
     if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
       return NextResponse.json({ error: '이미 사용 중인 아이디입니다.' }, { status: 409 });
     }
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
     };
 
     db.users.push(newAcademy);
-    writeDb(db);
+    await writeDbAsync(db);
 
     return NextResponse.json(
       {
@@ -103,7 +103,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'academyId가 필요합니다.' }, { status: 400 });
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const removedStudentIds = new Set(
     db.users
       .filter((u) => u.role === 'student' && u.academyId === academyId)
@@ -118,6 +118,6 @@ export async function DELETE(req: NextRequest) {
     delete db.missionDays[sid];
   }
 
-  writeDb(db);
+  await writeDbAsync(db);
   return NextResponse.json({ ok: true });
 }

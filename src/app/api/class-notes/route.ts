@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { readDb, writeDb } from '@/lib/db';
+import { readDbAsync, writeDbAsync } from '@/lib/db';
 import type { ClassNote } from '@/lib/types';
 
 export async function GET(req: NextRequest) {
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 });
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   const allNotes = db.classNotes || [];
 
   if (user.role === 'admin' || user.role === 'academy') {
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: '학생과 날짜를 선택해 주세요.' }, { status: 400 });
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   if (!db.classNotes) {
     db.classNotes = [];
   }
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
     db.classNotes.push(savedNote);
   }
 
-  writeDb(db);
+  await writeDbAsync(db);
 
   const notes = db.classNotes
     .filter((n) => n.studentId === body.studentId)
@@ -116,10 +116,10 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: '삭제할 필기 ID가 필요합니다.' }, { status: 400 });
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   if (db.classNotes) {
     db.classNotes = db.classNotes.filter((n) => n.id !== id);
-    writeDb(db);
+    await writeDbAsync(db);
   }
 
   return NextResponse.json({ ok: true });

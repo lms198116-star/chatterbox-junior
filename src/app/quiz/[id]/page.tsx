@@ -67,6 +67,7 @@ export default function SpeakingQuizPage() {
   const [liveTranscript, setLiveTranscript] = useState('');
   const [lastFeedback, setLastFeedback] = useState<EvaluatedQuizAnswer | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [newlyIssuedCoupons, setNewlyIssuedCoupons] = useState<
     { id: string; title: string; code: string }[]
   >([]);
@@ -312,6 +313,7 @@ export default function SpeakingQuizPage() {
   const handleFinalSubmit = async () => {
     if (!quizSummary) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
       const res = await fetch(`/api/assignments/${assignmentId}`, {
         method: 'PATCH',
@@ -326,7 +328,14 @@ export default function SpeakingQuizPage() {
         if (data.assignment) setAssignment(data.assignment);
         if (data.newlyIssuedCoupons) setNewlyIssuedCoupons(data.newlyIssuedCoupons);
         setPhase('submitted');
+      } else {
+        const errData = await res.json().catch(() => null);
+        setSubmitError(
+          errData?.error || '숙제 제출 저장 중 오류가 발생했습니다. 아래 버튼을 다시 눌러 주세요.',
+        );
       }
+    } catch {
+      setSubmitError('네트워크 연결이 잠시 불안정합니다. 숙제 제출 버튼을 다시 눌러 주세요.');
     } finally {
       setSubmitting(false);
     }
@@ -592,6 +601,12 @@ export default function SpeakingQuizPage() {
             <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4">
               <HexagonRadarChart scores={quizSummary.hexagon} size={250} />
             </div>
+
+            {submitError && (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+                {submitError}
+              </div>
+            )}
 
             <button
               type="button"

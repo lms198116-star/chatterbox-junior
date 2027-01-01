@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { getKstTodayString, readDb, writeDb } from '@/lib/db';
+import { getKstTodayString, readDbAsync, writeDbAsync } from '@/lib/db';
 import type { FreeTalkReport, FreeTalkScores } from '@/lib/types';
 
 export async function POST(req: NextRequest) {
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     (speedScore + pronScore + appScore + vocabScore + accentScore) / 5,
   );
 
-  const db = readDb();
+  const db = await readDbAsync();
   const prevReports = (db.freeTalkReports || [])
     .filter((r) => r.studentId === user.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
 
   if (!db.freeTalkReports) db.freeTalkReports = [];
   db.freeTalkReports.push(report);
-  writeDb(db);
+  await writeDbAsync(db);
 
   return NextResponse.json({ report }, { status: 201 });
 }
