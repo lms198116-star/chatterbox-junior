@@ -955,9 +955,11 @@ export default function AdminPage() {
                               const avgAccent = hw.overallAccent ?? avg(list.map((x) => x.accent ?? x.accuracy));
                               const avgConf = hw.overallConfidence ?? avg(list.map((x) => x.confidence ?? x.fluency));
                               const scored = list.map((sa, idx) => ({ ...sa, num: idx + 1, score: Math.round((sa.accuracy + sa.fluency) / 2) }));
-                              const topBest = [...scored].sort((a, b) => b.score - a.score).slice(0, 2);
-                              const topBestIds = new Set(topBest.map((x) => x.sentenceId));
-                              const topNeeds = [...scored].sort((a, b) => a.score - b.score).filter((x) => !topBestIds.has(x.sentenceId)).slice(0, 2);
+                              const sortedLowest = [...scored].sort((a, b) => a.score - b.score);
+                              const belowThreshold = sortedLowest.filter((x) => x.score < 90);
+                              const practiceSentences = (
+                                belowThreshold.length >= 3 ? belowThreshold : sortedLowest
+                              ).slice(0, 8);
                               return (
                                 <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5">
                                   <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
@@ -977,28 +979,19 @@ export default function AdminPage() {
                                       </div>
                                     ))}
                                   </div>
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                                    <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 p-2.5 space-y-1">
-                                      <div className="text-[11px] font-bold text-emerald-700">잘한 문장 TOP 2</div>
-                                      {topBest.map((sa) => (
-                                        <div key={sa.sentenceId} className="flex items-center justify-between gap-2 text-xs text-slate-700">
-                                          <span className="truncate">{sa.num}. {sa.english}</span>
-                                          <span className="shrink-0 font-semibold text-emerald-700 tabular-nums">{sa.score}%</span>
+                                  {practiceSentences.length > 0 && (
+                                    <div className="rounded-lg border border-amber-100 bg-amber-50/50 p-3 space-y-1.5 pt-2">
+                                      <div className="text-[11px] font-bold text-amber-700">
+                                        집중 연습이 필요한 문장 ({practiceSentences.length}개)
+                                      </div>
+                                      {practiceSentences.map((sa) => (
+                                        <div key={sa.sentenceId} className="flex items-start justify-between gap-2 text-xs text-slate-700">
+                                          <span className="leading-snug">{sa.num}. {sa.english}</span>
+                                          <span className="shrink-0 font-semibold text-amber-700 tabular-nums">{sa.score}%</span>
                                         </div>
                                       ))}
                                     </div>
-                                    {topNeeds.length > 0 && (
-                                      <div className="rounded-lg border border-amber-100 bg-amber-50/50 p-2.5 space-y-1">
-                                        <div className="text-[11px] font-bold text-amber-700">집중 연습 문장 TOP 2</div>
-                                        {topNeeds.map((sa) => (
-                                          <div key={sa.sentenceId} className="flex items-center justify-between gap-2 text-xs text-slate-700">
-                                            <span className="truncate">{sa.num}. {sa.english}</span>
-                                            <span className="shrink-0 font-semibold text-amber-700 tabular-nums">{sa.score}%</span>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
+                                  )}
                                 </div>
                               );
                             })()}

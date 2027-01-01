@@ -391,12 +391,11 @@ export default function ParentPage() {
                   num: idx + 1,
                   score: Math.round((sa.accuracy + sa.fluency) / 2),
                 }));
-                const topBest = [...scored].sort((a, b) => b.score - a.score).slice(0, 2);
-                const topBestIds = new Set(topBest.map((s) => s.sentenceId));
-                const topNeeds = [...scored]
-                  .sort((a, b) => a.score - b.score)
-                  .filter((s) => !topBestIds.has(s.sentenceId))
-                  .slice(0, 2);
+                const sortedLowest = [...scored].sort((a, b) => a.score - b.score);
+                const belowThreshold = sortedLowest.filter((s) => s.score < 90);
+                const practiceSentences = (
+                  belowThreshold.length >= 3 ? belowThreshold : sortedLowest
+                ).slice(0, 8);
 
                 return (
                   <div className="space-y-3">
@@ -431,37 +430,20 @@ export default function ParentPage() {
                       ))}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/70 p-3.5 space-y-1.5">
-                        <div className="text-[11px] font-bold text-emerald-800">
-                          잘한 문장 TOP 2
+                    {practiceSentences.length > 0 && (
+                      <div className="rounded-2xl border border-amber-200/70 bg-amber-50/70 p-3.5 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-amber-800">
+                            집중 연습이 필요한 문장 ({practiceSentences.length}개)
+                          </span>
                         </div>
-                        {topBest.map((sa) => (
-                          <div
-                            key={sa.sentenceId}
-                            className="flex items-center justify-between gap-2 text-emerald-950"
-                          >
-                            <span className="truncate">
-                              {sa.num}. {sa.english}
-                            </span>
-                            <span className="shrink-0 font-bold text-emerald-700 tabular-nums">
-                              {sa.score}%
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-
-                      {topNeeds.length > 0 && (
-                        <div className="rounded-2xl border border-amber-200/70 bg-amber-50/70 p-3.5 space-y-1.5">
-                          <div className="text-[11px] font-bold text-amber-800">
-                            집중 연습 문장 TOP 2
-                          </div>
-                          {topNeeds.map((sa) => (
+                        <div className="space-y-1.5">
+                          {practiceSentences.map((sa) => (
                             <div
                               key={sa.sentenceId}
-                              className="flex items-center justify-between gap-2 text-amber-950"
+                              className="flex items-start justify-between gap-2 text-amber-950"
                             >
-                              <span className="truncate">
+                              <span className="leading-snug">
                                 {sa.num}. {sa.english}
                               </span>
                               <span className="shrink-0 font-bold text-amber-700 tabular-nums">
@@ -470,8 +452,8 @@ export default function ParentPage() {
                             </div>
                           ))}
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
