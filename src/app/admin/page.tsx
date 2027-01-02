@@ -131,6 +131,14 @@ export default function AdminPage() {
   const [inspectSpeed, setInspectSpeed] = useState<1 | 1.75>(1);
   const [inspectIdx, setInspectIdx] = useState(0);
   const inspectAudioRef = useRef<HTMLAudioElement | null>(null);
+  const inspectSpeedRef = useRef<1 | 1.75>(1);
+  const inspectHwRef = useRef<Assignment | null>(null);
+  const inspectBlobUrlRef = useRef<string | null>(null);
+  const inspectPlayTokenRef = useRef<number>(0);
+
+  useEffect(() => {
+    inspectHwRef.current = inspectHw;
+  }, [inspectHw]);
 
   // Monthly Report & Mission Calendar modals
   const [monthlyReportOpen, setMonthlyReportOpen] = useState(false);
@@ -396,12 +404,53 @@ export default function AdminPage() {
     }
   };
 
+  const revokeInspectBlobUrl = () => {
+    if (inspectBlobUrlRef.current) {
+      try {
+        URL.revokeObjectURL(inspectBlobUrlRef.current);
+      } catch {}
+      inspectBlobUrlRef.current = null;
+    }
+  };
+
+  const dataUrlToPlayableSrc = (dataUrl: string): string => {
+    try {
+      if (!dataUrl.startsWith('data:')) return dataUrl;
+      const commaIdx = dataUrl.indexOf(',');
+      if (commaIdx < 0) return dataUrl;
+      const header = dataUrl.slice(5, commaIdx);
+      const mime = header.split(';')[0] || 'audio/webm';
+      const b64 = dataUrl.slice(commaIdx + 1);
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: mime });
+      const blobUrl = URL.createObjectURL(blob);
+      revokeInspectBlobUrl();
+      inspectBlobUrlRef.current = blobUrl;
+      return blobUrl;
+    } catch {
+      return dataUrl;
+    }
+  };
+
   const stopInspectPlayback = () => {
+    inspectPlayTokenRef.current += 1;
     setInspectPlaying(false);
     if (inspectAudioRef.current) {
-      inspectAudioRef.current.pause();
+      const a = inspectAudioRef.current;
+      a.onended = null;
+      a.onerror = null;
+      a.onloadedmetadata = null;
+      try {
+        a.pause();
+        a.currentTime = 0;
+      } catch {}
       inspectAudioRef.current = null;
     }
+    revokeInspectBlobUrl();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -411,6 +460,8 @@ export default function AdminPage() {
     stopInspectPlayback();
     setInspectIdx(0);
     setInspectSpeed(1);
+    inspectSpeedRef.current = 1;
+    inspectHwRef.current = hw;
     setInspectHw(hw);
     setInspectAudioLoading(true);
     try {
@@ -440,7 +491,9 @@ export default function AdminPage() {
                 audioDataUrl: clips[s.id] || existing?.audioDataUrl,
               };
             });
-            return { ...prev, sentenceAnalyses: mergedAnalyses };
+            const updated = { ...prev, sentenceAnalyses: mergedAnalyses };
+            inspectHwRef.current = updated;
+            return updated;
           });
         }
       }
@@ -449,39 +502,105 @@ export default function AdminPage() {
     }
   };
 
-  const playInspectSentence = (hw: Assignment, idx: number, speed: 1 | 1.75) => {
-    if (idx >= hw.sentences.length) {
+  const playInspectSentence = (idx: number) => {
+    const hw = inspectHwRef.current;
+    if (!hw) {
       setInspectPlaying(false);
+      return;
+    }
+    if (idx >= hw.sentences.length) {
+      stopInspectPlayback();
       setInspectIdx(0);
       return;
     }
+
+    const token = ++inspectPlayTokenRef.current;
+    if (inspectAudioRef.current) {
+      const prevAudio = inspectAudioRef.current;
+      prevAudio.onended = null;
+      prevAudio.onerror = null;
+      prevAudio.onloadedmetadata = null;
+      try {
+        prevAudio.pause();
+      } catch {}
+      inspectAudioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
     setInspectIdx(idx);
+    setInspectPlaying(true);
+
+    const speed = inspectSpeedRef.current;
     const sen = hw.sentences[idx];
     const analysis =
       hw.sentenceAnalyses?.find((a) => a.sentenceId === sen.id) || hw.sentenceAnalyses?.[idx];
+
     if (analysis?.audioDataUrl) {
-      const audio = new Audio(analysis.audioDataUrl);
+      const src = dataUrlToPlayableSrc(analysis.audioDataUrl);
+      const audio = new Audio(src);
+      audio.defaultPlaybackRate = speed;
       audio.playbackRate = speed;
-      audio.onended = () => playInspectSentence(hw, idx + 1, speed);
+      if ('preservesPitch' in audio) {
+        (audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
+      }
+      audio.onloadedmetadata = () => {
+        if (inspectPlayTokenRef.current === token) {
+          try {
+            audio.defaultPlaybackRate = inspectSpeedRef.current;
+            audio.playbackRate = inspectSpeedRef.current;
+          } catch {}
+        }
+      };
+      audio.onended = () => {
+        if (inspectPlayTokenRef.current !== token) return;
+        playInspectSentence(idx + 1);
+      };
+      audio.onerror = () => {
+        if (inspectPlayTokenRef.current !== token) return;
+        playInspectSentence(idx + 1);
+      };
       inspectAudioRef.current = audio;
-      audio.play().catch(() => setInspectPlaying(false));
+      audio.play().catch(() => {
+        if (inspectPlayTokenRef.current === token) {
+          setInspectPlaying(false);
+        }
+      });
     } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(hw.sentences[idx].english);
+      const utter = new SpeechSynthesisUtterance(sen.english);
       utter.lang = 'en-US';
       utter.rate = speed;
-      utter.onend = () => playInspectSentence(hw, idx + 1, speed);
+      utter.onend = () => {
+        if (inspectPlayTokenRef.current !== token) return;
+        playInspectSentence(idx + 1);
+      };
+      utter.onerror = () => {
+        if (inspectPlayTokenRef.current !== token) return;
+        playInspectSentence(idx + 1);
+      };
       window.speechSynthesis.speak(utter);
     }
   };
 
+  const handleChangeInspectSpeed = (nextSpeed: 1 | 1.75) => {
+    inspectSpeedRef.current = nextSpeed;
+    setInspectSpeed(nextSpeed);
+    const audio = inspectAudioRef.current;
+    if (audio) {
+      try {
+        audio.defaultPlaybackRate = nextSpeed;
+        audio.playbackRate = nextSpeed;
+      } catch {}
+    }
+  };
+
   const toggleInspectPlay = () => {
-    if (!inspectHw) return;
+    if (!inspectHwRef.current || inspectAudioLoading) return;
     if (inspectPlaying) {
       stopInspectPlayback();
     } else {
-      setInspectPlaying(true);
-      playInspectSentence(inspectHw, inspectIdx, inspectSpeed);
+      playInspectSentence(inspectIdx);
     }
   };
 
@@ -1349,8 +1468,9 @@ export default function AdminPage() {
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
+                    disabled={inspectAudioLoading}
                     onClick={toggleInspectPlay}
-                    className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-white transition hover:bg-orange-400"
+                    className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-white transition hover:bg-orange-400 disabled:opacity-50"
                   >
                     {inspectPlaying ? (
                       <Pause className="h-4 w-4" />
@@ -1382,10 +1502,7 @@ export default function AdminPage() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setInspectSpeed(1);
-                      if (inspectAudioRef.current) inspectAudioRef.current.playbackRate = 1;
-                    }}
+                    onClick={() => handleChangeInspectSpeed(1)}
                     className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                       inspectSpeed === 1
                         ? 'bg-orange-500 text-white'
@@ -1396,10 +1513,7 @@ export default function AdminPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setInspectSpeed(1.75);
-                      if (inspectAudioRef.current) inspectAudioRef.current.playbackRate = 1.75;
-                    }}
+                    onClick={() => handleChangeInspectSpeed(1.75)}
                     className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                       inspectSpeed === 1.75
                         ? 'bg-orange-500 text-white'
@@ -1437,10 +1551,21 @@ export default function AdminPage() {
                 {inspectHw.sentences.map((s, idx) => (
                   <div
                     key={s.id}
-                    className={`rounded-xl border p-3 transition ${
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      if (!inspectAudioLoading) playInspectSentence(idx);
+                    }}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && !inspectAudioLoading) {
+                        e.preventDefault();
+                        playInspectSentence(idx);
+                      }
+                    }}
+                    className={`cursor-pointer rounded-xl border p-3 transition ${
                       inspectPlaying && inspectIdx === idx
                         ? 'border-orange-300 bg-orange-50/60'
-                        : 'border-slate-200 bg-slate-50/50'
+                        : 'border-slate-200 bg-slate-50/50 hover:border-orange-200 hover:bg-orange-50/30'
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
