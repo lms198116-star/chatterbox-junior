@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Lock,
   Mic,
+  RotateCcw,
   Send,
   SkipForward,
   Sparkles,
@@ -55,7 +56,9 @@ export default function SpeakingQuizPage() {
   const assignmentId = params.id;
 
   const [assignment, setAssignment] = useState<Assignment | null>(null);
+  const [reviewPool, setReviewPool] = useState<SentenceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const PASS_SCORE = 70;
 
   const [phase, setPhase] = useState<'intro' | 'testing' | 'review' | 'submitted'>('intro');
   const [questions, setQuestions] = useState<SentenceItem[]>([]);
@@ -114,6 +117,7 @@ export default function SpeakingQuizPage() {
           const hw = data.assignment as Assignment;
           setAssignment(hw);
           const reviewList = (data.reviewSentences as SentenceItem[] | undefined) || [];
+          setReviewPool(reviewList);
           const pickedReviews = pickQuizSentences(reviewList, 3);
           const mainCount = Math.max(1, 10 - pickedReviews.length);
           const mainPicked = pickQuizSentences(hw.sentences, mainCount);
@@ -306,6 +310,24 @@ export default function SpeakingQuizPage() {
     setEvaluated([]);
     setQIdx(0);
     setLastFeedback(null);
+    setQuizSummary(null);
+    setSubmitError(null);
+    setPhase('testing');
+  };
+
+  const handleRetryTest = () => {
+    stopAudioAndMic();
+    if (assignment) {
+      const pickedReviews = pickQuizSentences(reviewPool, 3);
+      const mainCount = Math.max(1, 10 - pickedReviews.length);
+      const mainPicked = pickQuizSentences(assignment.sentences, mainCount);
+      setQuestions(pickQuizSentences([...mainPicked, ...pickedReviews], 10));
+    }
+    setEvaluated([]);
+    setQIdx(0);
+    setLastFeedback(null);
+    setQuizSummary(null);
+    setSubmitError(null);
     setPhase('testing');
   };
 
@@ -428,8 +450,8 @@ export default function SpeakingQuizPage() {
               <p className="text-sm text-slate-600 leading-relaxed">
                 AI가 오늘 배운 문장을 <strong>한국어로 읽어주면</strong>, 영어로 대답해 보세요!
                 <br />
-                맞든 틀리든 {questions.length}문제를 끝까지 완료하면{' '}
-                <strong>6각형 능력 분석표</strong>와 함께 학부모님께 자동 전송됩니다.
+                <strong>{PASS_SCORE}점 이상</strong>을 받아야 통과 및 숙제 제출이 가능하며,{' '}
+                {PASS_SCORE}점 미만이면 통과할 때까지 재시험을 보게 됩니다.
               </p>
             </div>
 
@@ -439,8 +461,8 @@ export default function SpeakingQuizPage() {
                 <div className="mt-0.5 font-bold text-slate-900">{questions.length}문항</div>
               </div>
               <div>
-                <div className="text-slate-400">평가 영역</div>
-                <div className="mt-0.5 font-bold text-[#0b7a76]">6각형 정밀 평가</div>
+                <div className="text-slate-400">통과 기준</div>
+                <div className="mt-0.5 font-bold text-[#0b7a76]">{PASS_SCORE}점 이상</div>
               </div>
               <div>
                 <div className="text-slate-400">진행 방식</div>
@@ -587,42 +609,78 @@ export default function SpeakingQuizPage() {
           </div>
         )}
 
-        {phase === 'review' && quizSummary && (
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 space-y-5 shadow-xs">
-            <div className="text-center space-y-1.5">
-              <span className="rounded-full bg-[#e6faf9] px-3 py-1 text-xs font-bold text-[#0b7a76]">
-                10문제 테스트 완료!
-              </span>
-              <h1 className="font-serif-editorial text-2xl font-bold text-slate-900">
-                6각형 스피킹 능력 분석 결과
-              </h1>
-              <p className="text-xs text-slate-500">
-                통과 {quizSummary.passedCount}/{quizSummary.totalQuestions}문항 · 종합{' '}
-                <strong className="text-[#0b7a76]">{quizSummary.overallScore}점</strong>
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4">
-              <HexagonRadarChart scores={quizSummary.hexagon} size={250} />
-            </div>
-
-            {submitError && (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
-                {submitError}
+        {phase === 'review' && quizSummary && (() => {
+          const isPassed = quizSummary.overallScore >= PASS_SCORE;
+          return (
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 space-y-5 shadow-xs">
+              <div className="text-center space-y-1.5">
+                <span
+                  className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
+                    isPassed
+                      ? 'bg-[#e6faf9] text-[#0b7a76]'
+                      : 'bg-rose-50 text-rose-600 border border-rose-200'
+                  }`}
+                >
+                  {isPassed
+                    ? `테스트 통과! (${PASS_SCORE}점 이상 달성)`
+                    : `${PASS_SCORE}점 미만 · 재시험이 필요해요!`}
+                </span>
+                <h1 className="font-serif-editorial text-2xl font-bold text-slate-900">
+                  6각형 스피킹 능력 분석 결과
+                </h1>
+                <p className="text-xs text-slate-500">
+                  통과 {quizSummary.passedCount}/{quizSummary.totalQuestions}문항 · 종합{' '}
+                  <strong className={isPassed ? 'text-[#0b7a76]' : 'text-rose-600'}>
+                    {quizSummary.overallScore}점
+                  </strong>{' '}
+                  (통과 기준 {PASS_SCORE}점)
+                </p>
               </div>
-            )}
 
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={handleFinalSubmit}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#18c2bd] py-4 text-sm font-bold text-white shadow-xs transition hover:bg-[#0f9f9a] disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
-              {submitting ? '제출 중...' : '숙제 제출'}
-            </button>
-          </section>
-        )}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4">
+                <HexagonRadarChart scores={quizSummary.hexagon} size={250} />
+              </div>
+
+              {!isPassed && (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3.5 text-center space-y-1">
+                  <div className="text-xs font-bold text-rose-700">
+                    아쉬워요! {PASS_SCORE}점 이상을 받아야 숙제 제출이 가능해요.
+                  </div>
+                  <p className="text-[11px] text-rose-600">
+                    이번 점수는 <strong>{quizSummary.overallScore}점</strong>입니다. 다시 집중해서 10문제 재시험에 도전해 보세요!
+                  </p>
+                </div>
+              )}
+
+              {submitError && (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+                  {submitError}
+                </div>
+              )}
+
+              {isPassed ? (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleFinalSubmit}
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[#18c2bd] py-4 text-sm font-bold text-white shadow-xs transition hover:bg-[#0f9f9a] disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                  {submitting ? '제출 중...' : '숙제 제출'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleRetryTest}
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-rose-500 py-4 text-sm font-bold text-white shadow-xs transition hover:bg-rose-600"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  10문제 재시험 보기 ({PASS_SCORE}점 이상 도전!)
+                </button>
+              )}
+            </section>
+          );
+        })()}
 
         {phase === 'submitted' && quizSummary && (
           <section className="rounded-3xl border border-emerald-200 bg-white p-7 text-center space-y-5 shadow-xs">

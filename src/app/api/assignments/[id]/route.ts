@@ -266,6 +266,15 @@ export async function PATCH(
   }
 
   if (body.action === 'complete_quiz') {
+    if (!body.speakingQuiz || body.speakingQuiz.overallScore < 70) {
+      return NextResponse.json(
+        {
+          error:
+            '10문제 테스트는 70점 이상을 받아야 통과 및 숙제 제출이 가능합니다. 재시험에 도전해 주세요!',
+        },
+        { status: 400 },
+      );
+    }
     if (!assignment.startedAt) {
       assignment.startedAt = nowIso;
     }
